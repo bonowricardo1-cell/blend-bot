@@ -12,10 +12,83 @@ const {
     TextInputStyle
 } = require('discord.js');
 
+const fs = require('fs');
+const path = require('path');
+
 const GIF_SAMURAI_THUMBNAIL = 'https://i.postimg.cc/mrQXnhwx/ezgif-26aec8508db04754.gif?v=2';
 const EMOJI_COROA = '<a:jogadores:1545612976877346826>';
 const EMOJI_FORMATO = '<a:formato:1545612907763728424>';
 const EMOJI_MOEDAS = '<a:moedas:1545612654746411048>';
+const COR_SAMURAI_VERMELHO = '#FF0000';
+
+const statsFile = path.join(__dirname, '..', 'config', 'statsJogadores.json');
+
+function carregarStats() {
+    if (fs.existsSync(statsFile)) {
+        try {
+            return JSON.parse(fs.readFileSync(statsFile, 'utf8'));
+        } catch (e) {
+            return {};
+        }
+    }
+    return {};
+}
+
+function salvarStats(statsObj) {
+    try {
+        fs.mkdirSync(path.dirname(statsFile), { recursive: true });
+        fs.writeFileSync(statsFile, JSON.stringify(statsObj, null, 2));
+    } catch (e) {
+        console.error('Erro ao salvar statsJogadores.json:', e);
+    }
+}
+
+function obterPerfilJogador(statsObj, userId) {
+    if (!statsObj[userId]) {
+        statsObj[userId] = {
+            vitorias: 0,
+            derrotas: 0,
+            consecutivas: 0,
+            coins: 0
+        };
+    }
+    return statsObj[userId];
+}
+
+function calcularWinrate(perfil) {
+    const total = (perfil.vitorias || 0) + (perfil.derrotas || 0);
+    if (total <= 0) return '0%';
+    const taxa = ((perfil.vitorias || 0) / total) * 100;
+    const formatada = Number.isInteger(taxa) ? String(taxa) : taxa.toFixed(2).replace('.', ',');
+    return `${formatada}%`;
+}
+
+function montarEmbedPerfil(targetUser, perfil) {
+    const totalPartidas = (perfil.vitorias || 0) + (perfil.derrotas || 0);
+    const winrateTexto = calcularWinrate(perfil);
+    const nomeExibicao = targetUser.globalName || targetUser.username;
+
+    return new EmbedBuilder()
+        .setColor(COR_SAMURAI_VERMELHO)
+        .setThumbnail(targetUser.displayAvatarURL({ extension: 'png', size: 256 }))
+        .setTitle(`Perfil de ${nomeExibicao}`)
+        .addFields(
+            {
+                name: '📊 Estatísticas',
+                value:
+                    `Vitórias: **${perfil.vitorias || 0}** • Derrotas: **${perfil.derrotas || 0}**\n` +
+                    `Consecutivas: **${perfil.consecutivas || 0}** • Total de Partidas: **${totalPartidas}**\n` +
+                    `Winrate: **${winrateTexto}**`,
+                inline: false
+            },
+            {
+                name: `${EMOJI_MOEDAS} Coins`,
+                value: `**${perfil.coins || 0}**`,
+                inline: false
+            }
+        )
+        .setFooter({ text: 'SAMURAI E-SPORTS • Histórico de Apostas' });
+}
 
 function gerarUrlQrCodePadrao() {
     const dadoQr = encodeURIComponent('SAMURAI-ESPORTS-PIX-EXEMPLO');
@@ -35,7 +108,7 @@ function criarMenuAuxiliarPartida() {
                     .setEmoji('🗑️'),
                 new StringSelectMenuOptionBuilder()
                     .setLabel('Menu da Aposta')
-                    .setDescription('Definir Vencedor ou W.O (+1 Coin)')
+                    .setDescription('Definir Vencedor (+1 Coin) ou W.O')
                     .setValue('menu_da_aposta')
                     .setEmoji('🎮'),
                 new StringSelectMenuOptionBuilder()
@@ -54,8 +127,21 @@ async function enviarPainelAcoesMediador(canal, userId) {
         new ButtonBuilder().setCustomId('btn_finalizar_aposta').setLabel('Finalizar Aposta').setStyle(ButtonStyle.Danger).setEmoji('🗑️')
     );
 
+    const embedPainel = new EmbedBuilder()
+        .setColor(COR_SAMURAI_VERMELHO)
+        .setTitle('⚔️ SAMURAI E-SPORTS | PAINEL DO MEDIADOR')
+        .setDescription(
+            `🛡️ **Mediador:** <@${userId}>\n` +
+            `━━━━━━━━━━━━━━━━━━━━\n` +
+            `🎮 **Menu da Aposta:** Definir Vencedor (+1 Coin) ou W.O\n` +
+            `🔁 **Revancha:** Limpa a sala no mesmo canal para liberar Pix\n` +
+            `🗑️ **Finalizar Aposta:** Encerra a aposta e fecha o canal`
+        )
+        .setFooter({ text: 'SAMURAI E-SPORTS • Digite .aux no chat sempre que precisar' });
+
     await canal.send({
-        content: `⚙️ **Painel do Mediador** (<@${userId}>)\n> Selecione uma ação abaixo ou use \`.aux\` sempre que precisar.`,
+        content: `<@${userId}>`,
+        embeds: [embedPainel],
         components: [rowMediador]
     });
 }
@@ -78,7 +164,9 @@ async function handleButtonInteraction(interaction, deps = {}) {
     const { customId, user, message, guild, member } = interaction;
     if (!customId) return;
 
-    if (!global.coinsJogadores) global.coinsJogadores = new Map();
+    if (!global.statsJogadores) {
+        global.statsJogadores = carregarStats();
+    }
 
     const taxaAdmFixa = 0.05;
 
@@ -160,7 +248,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
         }
 
         if (interaction.channel) {
-            const msgs = await interaction.channel.messages.fetch({ limit: 15 }).catch(() => null);
+            const msgs = await interaction.channel.messages.fetch({ limit: 20 }).catch(() => null);
             if (msgs) {
                 const msgComJogadores = msgs.find(m =>
                     m.embeds &&
@@ -240,8 +328,16 @@ async function handleButtonInteraction(interaction, deps = {}) {
                 .setEmoji('⚡')
         );
 
+        const embedMenu = new EmbedBuilder()
+            .setColor(COR_SAMURAI_VERMELHO)
+            .setTitle('🎮 MENU DA APOSTA | SAMURAI E-SPORTS')
+            .setDescription(
+                '• **Definir Vencedor:** Atualiza o histórico (+1 vitória, +1 consecutiva e **+1 Coin**) e dá +1 derrota ao adversário.\n' +
+                '• **W.O:** Registra vitória por W.O sem adicionar coin.'
+            );
+
         const payload = {
-            content: '🎮 **Menu da Aposta**\n> Escolha entre **Definir Vencedor** ou **W.O** (ambos dão **+1 Coin** ao vencedor).',
+            embeds: [embedMenu],
             components: [rowEscolhaModo],
             ephemeral: true
         };
@@ -262,8 +358,8 @@ async function handleButtonInteraction(interaction, deps = {}) {
         const prefixo = motivoTipo === 'wo' ? 'btn_confirmar_wo' : 'btn_confirmar_vencedor';
         const rotulo = motivoTipo === 'wo' ? 'W.O' : 'Vencedor';
         const tituloTexto = motivoTipo === 'wo'
-            ? '⚡ **Quem venceu por W.O?** (+1 Coin)'
-            : '👑 **Quem venceu a partida?** (+1 Coin)';
+            ? '⚡ **Selecione quem venceu por W.O:** *(sem coin)*'
+            : '👑 **Selecione o vencedor da partida:** *(+1 Coin)*';
 
         const botoes = jogadoresIds.slice(0, 5).map((id, idx) =>
             new ButtonBuilder()
@@ -425,7 +521,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
         return responderSelecaoJogadores('wo', false);
     }
 
-    if (interaction.customId.startsWith('btn_confirmar_vencedor|') || interaction.customId.startsWith('btn_confirmar_wo|')) {
+    if (interaction.customId.startsWith('btn_confirmar_vencedor|')) {
         const temPermissao = await verificarPermissaoMediadorOuAdmin();
         if (!temPermissao) {
             return interaction.followUp({
@@ -434,20 +530,32 @@ async function handleButtonInteraction(interaction, deps = {}) {
             }).catch(() => {});
         }
 
-        const ehWo = interaction.customId.startsWith('btn_confirmar_wo|');
         const vencedorId = interaction.customId.split('|')[1];
-        const totalCoinsAtual = (global.coinsJogadores.get(vencedorId) || 0) + 1;
-        global.coinsJogadores.set(vencedorId, totalCoinsAtual);
+        const jogadoresIds = await obterJogadoresDaPartida();
+        const perdedoresIds = jogadoresIds.filter(id => id !== vencedorId);
+
+        const perfilVencedor = obterPerfilJogador(global.statsJogadores, vencedorId);
+        perfilVencedor.vitorias = (perfilVencedor.vitorias || 0) + 1;
+        perfilVencedor.consecutivas = (perfilVencedor.consecutivas || 0) + 1;
+        perfilVencedor.coins = (perfilVencedor.coins || 0) + 1;
+
+        for (const perdId of perdedoresIds) {
+            const perfilPerdedor = obterPerfilJogador(global.statsJogadores, perdId);
+            perfilPerdedor.derrotas = (perfilPerdedor.derrotas || 0) + 1;
+            perfilPerdedor.consecutivas = 0;
+        }
+
+        salvarStats(global.statsJogadores);
 
         const embedVitoria = new EmbedBuilder()
-            .setColor('#00ff88')
-            .setThumbnail(GIF_SAMURAI_THUMBNAIL)
-            .setTitle(ehWo ? `${EMOJI_COROA} VITÓRIA POR W.O | SAMURAI E-SPORTS` : `${EMOJI_COROA} VENCEDOR DEFINIDO | SAMURAI E-SPORTS`)
+            .setColor(COR_SAMURAI_VERMELHO)
+            .setTitle('🏆 VENCEDOR DEFINIDO | SAMURAI E-SPORTS')
             .setDescription(
-                `🏆 Vencedor: <@${vencedorId}>${ehWo ? ' *(por W.O)*' : ''}\n` +
-                `🪙 Recompensa: **+1 Coin** pela vitória\n` +
-                `💰 Total de Coins: **${totalCoinsAtual}**`
-            );
+                `• **Vencedor:** <@${vencedorId}>\n` +
+                `• **Premiação:** **+1 Coin** *(Total: **${perfilVencedor.coins}**)*\n` +
+                `• **Sequência:** **${perfilVencedor.consecutivas}** consecutiva(s)`
+            )
+            .setFooter({ text: 'Use .p para consultar o histórico completo' });
 
         await interaction.channel.send({
             content: `<@${vencedorId}>`,
@@ -455,7 +563,54 @@ async function handleButtonInteraction(interaction, deps = {}) {
         }).catch(() => {});
 
         await interaction.followUp({
-            content: `✅ Vitória${ehWo ? ' por W.O' : ''} registrada para <@${vencedorId}> (+1 Coin).`,
+            content: `✅ Vitória registrada para <@${vencedorId}> (+1 Coin) e derrota aplicada aos demais jogadores.`,
+            ephemeral: true
+        }).catch(() => {});
+        return;
+    }
+
+    if (interaction.customId.startsWith('btn_confirmar_wo|')) {
+        const temPermissao = await verificarPermissaoMediadorOuAdmin();
+        if (!temPermissao) {
+            return interaction.followUp({
+                content: '❌ **Acesso Negado:** Apenas o mediador responsável ou administradores podem confirmar o W.O.',
+                ephemeral: true
+            }).catch(() => {});
+        }
+
+        const vencedorId = interaction.customId.split('|')[1];
+        const jogadoresIds = await obterJogadoresDaPartida();
+        const perdedoresIds = jogadoresIds.filter(id => id !== vencedorId);
+
+        const perfilVencedor = obterPerfilJogador(global.statsJogadores, vencedorId);
+        perfilVencedor.vitorias = (perfilVencedor.vitorias || 0) + 1;
+        perfilVencedor.consecutivas = (perfilVencedor.consecutivas || 0) + 1;
+
+        for (const perdId of perdedoresIds) {
+            const perfilPerdedor = obterPerfilJogador(global.statsJogadores, perdId);
+            perfilPerdedor.derrotas = (perfilPerdedor.derrotas || 0) + 1;
+            perfilPerdedor.consecutivas = 0;
+        }
+
+        salvarStats(global.statsJogadores);
+
+        const embedWo = new EmbedBuilder()
+            .setColor(COR_SAMURAI_VERMELHO)
+            .setTitle('⚡ VITÓRIA POR W.O | SAMURAI E-SPORTS')
+            .setDescription(
+                `• **Vencedor por W.O:** <@${vencedorId}>\n` +
+                `• **Coins:** **Sem coin** nesta modalidade\n` +
+                `• **Sequência:** **${perfilVencedor.consecutivas}** consecutiva(s)`
+            )
+            .setFooter({ text: 'Use .p para consultar o histórico completo' });
+
+        await interaction.channel.send({
+            content: `<@${vencedorId}>`,
+            embeds: [embedWo]
+        }).catch(() => {});
+
+        await interaction.followUp({
+            content: `✅ W.O registrado para <@${vencedorId}> (sem coin).`,
             ephemeral: true
         }).catch(() => {});
         return;
@@ -491,14 +646,10 @@ async function handleButtonInteraction(interaction, deps = {}) {
         }
 
         const embedRevancha = new EmbedBuilder()
-            .setTitle(`${EMOJI_COROA} ${tipoPartida} | SAMURAI E-SPORTS (REVANCHE)`)
-            .setThumbnail(GIF_SAMURAI_THUMBNAIL)
-            .setColor('#1f2023')
+            .setTitle(`🔁 REVANCHE • ${tipoPartida} | SAMURAI E-SPORTS`)
+            .setColor(COR_SAMURAI_VERMELHO)
             .addFields(
-                { name: `${EMOJI_FORMATO} Formato`, value: 'Free Fire', inline: false },
-                { name: `${EMOJI_FORMATO} Tipo`, value: tipoPartida, inline: false },
-                { name: `${EMOJI_FORMATO} Modo`, value: modoTexto, inline: false },
-                { name: `${EMOJI_FORMATO} Seleção`, value: selecaoTexto, inline: false },
+                { name: `${EMOJI_FORMATO} Formato`, value: `Free Fire • ${tipoPartida} • ${modoTexto}`, inline: false },
                 { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valorApostaBase)} (+ ${formatarMoeda(taxaAdmFixa)} Taxa ADM) = **${formatarMoeda(valorTotalPartida)}**`, inline: false },
                 { name: `${EMOJI_COROA} Jogadores`, value: statusJogadoresTexto, inline: false },
                 { name: '🛡️ Mediador', value: `<@${mediadorId}>`, inline: false }
@@ -510,7 +661,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
         );
 
         await interaction.channel.send({
-            content: `🔁 **REVANCHE INICIADA** | 🛡️ <@${mediadorId}> | ${statusJogadoresTexto}`,
+            content: `🛡️ <@${mediadorId}> | ${statusJogadoresTexto}`,
             embeds: [embedRevancha],
             components: [rowBotoesRevancha, criarMenuAuxiliarPartida()]
         }).catch(() => {});
@@ -559,8 +710,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
 
         const embedOficial = new EmbedBuilder()
             .setTitle(`${EMOJI_COROA} ${tipoPartida} | SAMURAI E-SPORTS`)
-            .setThumbnail(GIF_SAMURAI_THUMBNAIL)
-            .setColor('#1f2023')
+            .setColor(COR_SAMURAI_VERMELHO)
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: 'Free Fire', inline: false },
                 { name: `${EMOJI_FORMATO} Tipo`, value: tipoPartida, inline: false },
@@ -624,7 +774,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
             const statusJogadores = jogadoresIds.map(id => `🔴 <@${id}>`).join('\n');
 
             const embedConfirmacao = new EmbedBuilder()
-                .setColor('#2b2d31')
+                .setColor(COR_SAMURAI_VERMELHO)
                 .setTitle(`${EMOJI_COROA} SAMURAI E-SPORTS | Confirmação de Partida 🎮`)
                 .setThumbnail(GIF_SAMURAI_THUMBNAIL)
                 .setDescription(`${EMOJI_FORMATO} Modo: ${modoTexto} (${tipoPartida}) - ${opcaoEscolhida}\n${EMOJI_MOEDAS} Preço: ${formatarMoeda(valorAposta)} (Taxa ADM: ${formatarMoeda(taxaAdmFixa)}) | Total: **${formatarMoeda(valorTotalPartida)}**`)
@@ -679,7 +829,6 @@ async function handleButtonInteraction(interaction, deps = {}) {
         }
 
         const novoEmbed = EmbedBuilder.from(embed)
-            .setThumbnail(GIF_SAMURAI_THUMBNAIL)
             .setFields(
                 embed.fields.map(f => f.name.toLowerCase().includes('jogadores') ? { ...f, value: linhas.join('\n'), inline: false } : { ...f, inline: false })
             );
@@ -737,7 +886,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
             : 'Após pagar, envie **PG NOME E SOBRENOME** ou o print do comprovante.';
 
         const embedPix = new EmbedBuilder()
-            .setColor('#1f2023')
+            .setColor(COR_SAMURAI_VERMELHO)
             .setTitle(`${EMOJI_MOEDAS} PAGAMENTO VIA PIX`)
             .setDescription(
                 `${configPix.nome}\n` +
@@ -1049,4 +1198,11 @@ async function handleButtonInteraction(interaction, deps = {}) {
     }
 }
 
-module.exports = { handleButtonInteraction, enviarPainelAcoesMediador };
+module.exports = {
+    handleButtonInteraction,
+    enviarPainelAcoesMediador,
+    carregarStats,
+    salvarStats,
+    obterPerfilJogador,
+    montarEmbedPerfil
+};
