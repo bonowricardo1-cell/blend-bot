@@ -105,7 +105,7 @@ async function puxarProximoMediador(guild, jogadoresPartida, tipoModo, valorApos
             ]
         });
 
-        const taxaAdm = 0.15;
+        const taxaAdm = 0.05;
         const statusJogadores = jogadoresPartida.map(p => {
             const id = typeof p === 'object' ? p.id : p;
             return `🔴 <@${id}>`;
@@ -196,7 +196,7 @@ async function atualizarPainelMisto(interaction, chaveFila) {
     try {
         const fila = filasMistas[chaveFila];
         const mensagem = interaction.message;
-        const taxaAdm = 0.15;
+        const taxaAdm = 0.05;
 
         let listaTexto = 'Sem jogadores...';
         if (fila.emus && fila.emus.length > 0) {
@@ -278,7 +278,7 @@ client.on('messageCreate', async (message) => {
         }
 
         await message.delete().catch(() => {});
-        const taxaAdm = 0.15;
+        const taxaAdm = 0.05;
 
         let nomeFormato = `${tipoModo.toUpperCase()} Mobile`;
         const channelName = message.channel.name.toLowerCase();
@@ -329,7 +329,7 @@ client.on('messageCreate', async (message) => {
 
         const configuracao = filasMistas[tipo];
         configuracao.valor = isNaN(valorArg) ? 5.00 : valorArg;
-        const taxaAdm = 0.15;
+        const taxaAdm = 0.05;
 
         const embedPainel = new EmbedBuilder()
             .setTitle(`${EMOJI_COROA} ${configuracao.formato} | SAMURAI E-SPORTS`)
