@@ -78,6 +78,10 @@ async function handleButtonInteraction(interaction, deps = {}) {
                 if (match && match[1] === user.id) return true;
             }
         }
+        if (message && message.content) {
+            const matchContent = message.content.match(/<@!?(\d+)>/);
+            if (matchContent && matchContent[1] === user.id) return true;
+        }
         if (Array.isArray(filaMediadores) && filaMediadores.includes(user.id)) return true;
         return false;
     }
@@ -89,6 +93,12 @@ async function handleButtonInteraction(interaction, deps = {}) {
             if (campoJogadores && campoJogadores.value.includes(user.id)) return true;
         }
         return false;
+    }
+
+    function obterConfigPixMediador(mediadorId) {
+        if (mediadorId && pixConfig[mediadorId]) return pixConfig[mediadorId];
+        const primeiraConfig = Object.values(pixConfig)[0];
+        return primeiraConfig || { chave: 'Não configurada', nome: 'SAMURAI E-SPORTS', mensagem: '' };
     }
 
     if (interaction.isModalSubmit() && customId === 'modal_config_pix') {
@@ -135,6 +145,25 @@ async function handleButtonInteraction(interaction, deps = {}) {
         );
 
         return interaction.showModal(modal);
+    }
+
+    // Botão verde "Copiar Chave Pix" -> responde apenas para quem clicou
+    if (customId.startsWith('btn_copiar_pix')) {
+        const partesCopia = customId.split('|');
+        const mediadorAlvoId = partesCopia[1] || '';
+        const configPix = obterConfigPixMediador(mediadorAlvoId);
+
+        if (!configPix.chave || configPix.chave === 'Não configurada') {
+            return interaction.reply({
+                content: '❌ Nenhuma chave Pix configurada para este mediador ainda.',
+                ephemeral: true
+            }).catch(() => {});
+        }
+
+        return interaction.reply({
+            content: `${configPix.chave}`,
+            ephemeral: true
+        }).catch(() => {});
     }
 
     if (!interaction.deferred && !interaction.replied) {
@@ -185,7 +214,6 @@ async function handleButtonInteraction(interaction, deps = {}) {
 
         const rowBotoesSala = new ActionRowBuilder().addComponents(
             new ButtonBuilder().setCustomId('btn_painel_mediador').setLabel('Painel do mediador').setStyle(ButtonStyle.Primary).setEmoji('🔧'),
-            new ButtonBuilder().setCustomId('btn_liberar_pagamento').setLabel('Liberar pagamento').setStyle(ButtonStyle.Success),
             new ButtonBuilder().setCustomId('btn_fornecer_sala').setLabel('Fornecer sala').setStyle(ButtonStyle.Secondary)
         );
 
@@ -195,30 +223,19 @@ async function handleButtonInteraction(interaction, deps = {}) {
             components: [rowBotoesSala]
         });
 
-        const configPix = pixConfig[mediadorId] || Object.values(pixConfig)[0] || { chave: 'Não configurada', nome: 'SAMURAI E-SPORTS', mensagem: '' };
-        const qrCodeUrl = gerarUrlQrCodePadrao();
+        // Aguarda o mediador liberar o Pix para evitar vários pagamentos embolados no banco
+        const rowLiberarPix = new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+                .setCustomId('btn_liberar_pagamento')
+                .setLabel('Liberar Pix')
+                .setStyle(ButtonStyle.Secondary)
+                .setEmoji('💠')
+        );
 
-        const embedQr = new EmbedBuilder()
-            .setColor('#ffffff')
-            .setImage(qrCodeUrl);
-
-        await canal.send({ embeds: [embedQr] });
-
-        const mensagemExtra = configPix.mensagem
-            ? `${configPix.mensagem}\nApós pagar, envie **PG NOME E SOBRENOME** ou o print do comprovante.`
-            : 'Após pagar, envie **PG NOME E SOBRENOME** ou o print do comprovante.';
-
-        const embedPix = new EmbedBuilder()
-            .setColor('#1f2023')
-            .setTitle(`${EMOJI_MOEDAS} PAGAMENTO VIA PIX`)
-            .setDescription(
-                `\`${configPix.chave}\`\n` +
-                `${configPix.nome}\n` +
-                `Valor a ser pago: **${formatarMoeda(valorTotalPartida)}** por jogador\n\n` +
-                `${mensagemExtra}`
-            );
-
-        await canal.send({ embeds: [embedPix] });
+        await canal.send({
+            content: `Aguarde o mediador <@${mediadorId}> liberar sua chave.`,
+            components: [rowLiberarPix]
+        });
     }
 
     async function criarCanalPrivadoEEnviarConfirmacao(jogadoresIds, modoTexto, valorAposta, tipoPartida, selecaoTexto, opcaoEscolhida = 'normal') {
@@ -356,7 +373,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
     if (customId === 'btn_liberar_pagamento') {
         const temPermissao = await verificarPermissaoMediadorOuAdmin();
         if (!temPermissao) {
-            return interaction.followUp({ content: '❌ **Acesso Negado:** Apenas o mediador responsável por esta partida ou administradores podem liberar o pagamento.', ephemeral: true }).catch(() => {});
+            return interaction.followUp({ content: '❌ **Acesso Negado:** Apenas o mediador responsável por esta partida ou administradores podem liberar o Pix.', ephemeral: true }).catch(() => {});
         }
 
         let mediadorId = (Array.isArray(filaMediadores) && filaMediadores.length > 0) ? filaMediadores[0] : user.id;
@@ -366,28 +383,29 @@ async function handleButtonInteraction(interaction, deps = {}) {
                 const match = campoMed.value.match(/<@!?(\d+)>/);
                 if (match) mediadorId = match[1];
             }
+        } else if (message && message.content) {
+            const matchContent = message.content.match(/<@!?(\d+)>/);
+            if (matchContent) mediadorId = matchContent[1];
         }
 
-        const configPix = pixConfig[mediadorId] || Object.values(pixConfig)[0] || { chave: 'Não configurada', nome: 'SAMURAI E-SPORTS' };
+        const configPix = obterConfigPixMediador(mediadorId);
 
         let valorApostaBase = 0.20;
-        if (message && message.embeds && message.embeds[0]) {
-            const campoValor = message.embeds[0].fields.find(f => f.name.toLowerCase().includes('valor') || f.name.toLowerCase().includes('preço'));
-            if (campoValor) {
-                const match = campoValor.value.match(/R\$\s*([\d,.]+)/);
-                if (match) valorApostaBase = parseFloat(match[1].replace(/\./g, '').replace(',', '.'));
+        if (interaction.channel) {
+            const mensagensRecentes = await interaction.channel.messages.fetch({ limit: 10 }).catch(() => null);
+            if (mensagensRecentes) {
+                const msgComPreco = mensagensRecentes.find(m => m.embeds && m.embeds[0] && m.embeds[0].fields.some(f => f.name.toLowerCase().includes('preço') || f.name.toLowerCase().includes('valor')));
+                if (msgComPreco) {
+                    const campoValor = msgComPreco.embeds[0].fields.find(f => f.name.toLowerCase().includes('preço') || f.name.toLowerCase().includes('valor'));
+                    if (campoValor) {
+                        const match = campoValor.value.match(/R\$\s*([\d,.]+)/);
+                        if (match) valorApostaBase = parseFloat(match[1].replace(/\./g, '').replace(',', '.'));
+                    }
+                }
             }
         }
 
         const valorTotalPartida = Number((valorApostaBase + taxaAdmFixa).toFixed(2));
-        const qrCodeUrl = gerarUrlQrCodePadrao();
-
-        const embedQr = new EmbedBuilder()
-            .setColor('#ffffff')
-            .setImage(qrCodeUrl);
-
-        await interaction.channel.send({ embeds: [embedQr] }).catch(() => {});
-
         const mensagemExtra = configPix.mensagem
             ? `${configPix.mensagem}\nApós pagar, envie **PG NOME E SOBRENOME** ou o print do comprovante.`
             : 'Após pagar, envie **PG NOME E SOBRENOME** ou o print do comprovante.';
@@ -396,13 +414,31 @@ async function handleButtonInteraction(interaction, deps = {}) {
             .setColor('#1f2023')
             .setTitle(`${EMOJI_MOEDAS} PAGAMENTO VIA PIX`)
             .setDescription(
-                `\`${configPix.chave}\`\n` +
                 `${configPix.nome}\n` +
+                `\`${configPix.chave}\`\n` +
                 `Valor a ser pago: **${formatarMoeda(valorTotalPartida)}** por jogador\n\n` +
                 `${mensagemExtra}`
             );
 
-        await interaction.channel.send({ embeds: [embedPix] }).catch(() => {});
+        const rowCopiarPix = new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+                .setCustomId(`btn_copiar_pix|${mediadorId}`)
+                .setLabel('Copiar Chave Pix')
+                .setStyle(ButtonStyle.Success)
+                .setEmoji('💠')
+        );
+
+        await interaction.channel.send({
+            embeds: [embedPix],
+            components: [rowCopiarPix]
+        }).catch(() => {});
+
+        const qrCodeUrl = gerarUrlQrCodePadrao();
+        const embedQr = new EmbedBuilder()
+            .setColor('#ffffff')
+            .setImage(qrCodeUrl);
+
+        await interaction.channel.send({ embeds: [embedQr] }).catch(() => {});
         return;
     }
 
