@@ -285,7 +285,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
         return user.id;
     }
 
-    async function obterValorBasePartida() {
+    async function obterValorBasePartida(canalAlvo = interaction.channel) {
         let valorApostaBase = 0.20;
         if (message && message.embeds && message.embeds[0]) {
             const campoValor = message.embeds[0].fields.find(f => f.name.toLowerCase().includes('preço') || f.name.toLowerCase().includes('valor'));
@@ -294,8 +294,8 @@ async function handleButtonInteraction(interaction, deps = {}) {
                 if (match) return parseFloat(match[1].replace(/\./g, '').replace(',', '.'));
             }
         }
-        if (interaction.channel) {
-            const msgs = await interaction.channel.messages.fetch({ limit: 15 }).catch(() => null);
+        if (canalAlvo) {
+            const msgs = await canalAlvo.messages.fetch({ limit: 15 }).catch(() => null);
             if (msgs) {
                 const msgComPreco = msgs.find(m =>
                     m.embeds &&
@@ -392,6 +392,85 @@ async function handleButtonInteraction(interaction, deps = {}) {
             content: `Aguarde o mediador <@${mediadorId}> liberar sua chave.`,
             components: [rowLiberarPix]
         });
+    }
+
+    // Abre modal de ID e Senha ao clicar em "Fornecer sala" (antes de qualquer deferUpdate)
+    if (interaction.isButton() && customId === 'btn_fornecer_sala') {
+        const temPermissao = await verificarPermissaoMediadorOuAdmin();
+        if (!temPermissao) {
+            return interaction.reply({
+                content: '❌ **Acesso Negado:** Apenas o mediador responsável ou administradores podem fornecer a sala.',
+                ephemeral: true
+            }).catch(() => {});
+        }
+
+        const modalSala = new ModalBuilder()
+            .setCustomId('modal_fornecer_sala')
+            .setTitle('Fornecer Sala');
+
+        const inputIdSala = new TextInputBuilder()
+            .setCustomId('input_id_sala')
+            .setLabel('ID da Sala')
+            .setPlaceholder('Digite o ID da sala')
+            .setStyle(TextInputStyle.Short)
+            .setRequired(true);
+
+        const inputSenhaSala = new TextInputBuilder()
+            .setCustomId('input_senha_sala')
+            .setLabel('Senha da Sala')
+            .setPlaceholder('Digite a senha da sala')
+            .setStyle(TextInputStyle.Short)
+            .setRequired(true);
+
+        modalSala.addComponents(
+            new ActionRowBuilder().addComponents(inputIdSala),
+            new ActionRowBuilder().addComponents(inputSenhaSala)
+        );
+
+        return interaction.showModal(modalSala);
+    }
+
+    // Envia a sala no canal e muda o nome do canal para pagar-<valor>
+    if (interaction.isModalSubmit() && customId === 'modal_fornecer_sala') {
+        await interaction.deferReply({ ephemeral: true }).catch(() => {});
+
+        const idSala = interaction.fields.getTextInputValue('input_id_sala').trim();
+        const senhaSala = interaction.fields.getTextInputValue('input_senha_sala').trim();
+        const canalAtual = interaction.channel;
+
+        let valorApostaBase = 0;
+        const dadosCanal = confirmadosPartida.get(interaction.channelId);
+        if (dadosCanal && dadosCanal.valorAposta) {
+            valorApostaBase = parseFloat(dadosCanal.valorAposta);
+        } else {
+            valorApostaBase = await obterValorBasePartida(canalAtual);
+        }
+
+        let valorPremioVencedor = valorApostaBase * 2;
+        if (isNaN(valorPremioVencedor) || valorPremioVencedor <= 0) {
+            valorPremioVencedor = 2.00;
+        }
+
+        const valorFormatadoNome = valorPremioVencedor.toFixed(2).replace('.', '-');
+        const novoNomeCanal = `pagar-${valorFormatadoNome}`;
+
+        const embedSala = new EmbedBuilder()
+            .setColor(COR_SAMURAI_VERMELHO)
+            .setTitle('🏠 SALA FORNECIDA | SAMURAI E-SPORTS')
+            .addFields(
+                { name: '🆔 ID da Sala', value: `\`${idSala}\``, inline: true },
+                { name: '🔑 Senha da Sala', value: `\`${senhaSala}\``, inline: true }
+            )
+            .setFooter({ text: `Mediador: ${user.username} • SAMURAI E-SPORTS` });
+
+        if (canalAtual) {
+            await canalAtual.send({ embeds: [embedSala] }).catch(() => {});
+            await canalAtual.setName(novoNomeCanal).catch(err => console.error('Erro ao renomear canal:', err));
+        }
+
+        return interaction.editReply({
+            content: `✅ **Sala enviada com sucesso!** Canal renomeado para \`#${novoNomeCanal}\`.`
+        }).catch(() => {});
     }
 
     if (interaction.isModalSubmit() && customId === 'modal_config_pix') {
@@ -914,43 +993,6 @@ async function handleButtonInteraction(interaction, deps = {}) {
             .setImage(qrCodeUrl);
 
         await interaction.channel.send({ embeds: [embedQr] }).catch(() => {});
-        return;
-    }
-
-    if (interaction.customId === 'btn_fornecer_sala') {
-        const temPermissao = await verificarPermissaoMediadorOuAdmin();
-        if (!temPermissao) {
-            return interaction.followUp({ content: '❌ **Acesso Negado:** Apenas o mediador responsável ou administradores podem fornecer a sala.', ephemeral: true }).catch(() => {});
-        }
-
-        try {
-            let valorApostaBase = 0;
-            if (message && message.embeds && message.embeds[0]) {
-                const campoValor = message.embeds[0].fields.find(f => f.name.toLowerCase().includes('valor') || f.name.toLowerCase().includes('preço'));
-                if (campoValor) {
-                    const match = campoValor.value.match(/R\$\s*([\d,.]+)/);
-                    if (match) valorApostaBase = parseFloat(match[1].replace(/\./g, '').replace(',', '.'));
-                }
-            }
-
-            let valorPremioVencedor = valorApostaBase * 2;
-            if (isNaN(valorPremioVencedor) || valorPremioVencedor <= 0) {
-                valorPremioVencedor = 2.00;
-            }
-
-            const valorFormatadoNome = valorPremioVencedor.toFixed(2).replace('.', '-');
-            const novoNomeCanal = `pagar-${valorFormatadoNome}`;
-
-            await interaction.channel.setName(novoNomeCanal).catch(err => console.error('Erro ao renomear canal:', err));
-
-            await interaction.followUp({
-                content: `✅ **Sala fornecida com sucesso!** O canal foi renomeado para \`#${novoNomeCanal}\`.`,
-                ephemeral: true
-            }).catch(() => {});
-        } catch (error) {
-            console.error('Erro ao processar o botão fornecer sala:', error);
-            await interaction.followUp({ content: '❌ Ocorreu um erro ao renomear o canal.', ephemeral: true }).catch(() => {});
-        }
         return;
     }
 
