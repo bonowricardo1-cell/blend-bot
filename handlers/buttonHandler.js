@@ -464,6 +464,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
             new ButtonBuilder().setCustomId('btn_cancelar_fila').setLabel('Cancelar fila').setStyle(ButtonStyle.Danger),
             new ButtonBuilder().setCustomId('btn_finalizar_fila').setLabel('Finalizar fila').setStyle(ButtonStyle.Success)
         );
+
         await interaction.channel.send({
             content: '⚙️ **Painel do Mediador**\n> Selecione uma ação abaixo.',
             components: [rowMediador]
@@ -540,7 +541,10 @@ async function handleButtonInteraction(interaction, deps = {}) {
             }
         } else if (acao === 'sair') {
             if (!fila.emus || !fila.emus.includes(user.id)) {
-                return interaction.followUp({ content: '🚪 Você saiu da fila.', ephemeral: true }).catch(() => {});
+                return interaction.followUp({ content: '⚠️ Você não está nesta fila.', ephemeral: true }).catch(() => {});
+            }
+            fila.emus = fila.emus.filter(id => id !== user.id);
+            await interaction.followUp({ content: '🚪 Você saiu da fila.', ephemeral: true }).catch(() => {});
             if (typeof atualizarPainelMisto === 'function') {
                 await atualizarPainelMisto(interaction, chaveFilaMista);
             }
@@ -583,7 +587,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
             }
             if (totalFilasUsuario >= 3) {
                 return interaction.followUp({ content: '❌ Você já atingiu o limite máximo de 3 filas simultâneas!', ephemeral: true }).catch(() => {});
-                                            }
+            }
 
             listaJogadores.push({ id: user.id, opcao: opcaoEscolhida });
         } else if (acao === 'sair') {
@@ -670,7 +674,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
             await interaction.channel.delete().catch(() => {});
         }, 3000);
         return;
-        }
+    }
 }
 
 module.exports = { handleButtonInteraction };
