@@ -1,4 +1,16 @@
-const { EmbedBuilder, ChannelType, PermissionFlagsBits, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
+const {
+    EmbedBuilder,
+    ChannelType,
+    PermissionFlagsBits,
+    ActionRowBuilder,
+    ButtonBuilder,
+    ButtonStyle,
+    StringSelectMenuBuilder,
+    StringSelectMenuOptionBuilder,
+    ModalBuilder,
+    TextInputBuilder,
+    TextInputStyle
+} = require('discord.js');
 
 const GIF_SAMURAI_THUMBNAIL = 'https://i.postimg.cc/mrQXnhwx/ezgif-26aec8508db04754.gif?v=2';
 const EMOJI_COROA = '<a:jogadores:1545612976877346826>';
@@ -8,6 +20,44 @@ const EMOJI_MOEDAS = '<a:moedas:1545612654746411048>';
 function gerarUrlQrCodePadrao() {
     const dadoQr = encodeURIComponent('SAMURAI-ESPORTS-PIX-EXEMPLO');
     return `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${dadoQr}&color=000000&bgcolor=ffffff&margin=2&ecc=M`;
+}
+
+function criarMenuAuxiliarPartida() {
+    return new ActionRowBuilder().addComponents(
+        new StringSelectMenuBuilder()
+            .setCustomId('menu_aux_partida')
+            .setPlaceholder('No fim da partida, use .aux ou selecione aqui')
+            .addOptions(
+                new StringSelectMenuOptionBuilder()
+                    .setLabel('Finalizar Aposta')
+                    .setDescription('Encerrar a aposta e fechar o canal')
+                    .setValue('finalizar_aposta')
+                    .setEmoji('🗑️'),
+                new StringSelectMenuOptionBuilder()
+                    .setLabel('Menu da Aposta')
+                    .setDescription('Definir Vencedor ou W.O (+1 Coin)')
+                    .setValue('menu_da_aposta')
+                    .setEmoji('🎮'),
+                new StringSelectMenuOptionBuilder()
+                    .setLabel('Revancha')
+                    .setDescription('Limpar mensagens no mesmo canal para liberar Pix novamente')
+                    .setValue('revancha')
+                    .setEmoji('🔁')
+            )
+    );
+}
+
+async function enviarPainelAcoesMediador(canal, userId) {
+    const rowMediador = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('btn_menu_da_aposta').setLabel('Menu da Aposta').setStyle(ButtonStyle.Primary).setEmoji('🎮'),
+        new ButtonBuilder().setCustomId('btn_revancha').setLabel('Revancha').setStyle(ButtonStyle.Secondary).setEmoji('🔁'),
+        new ButtonBuilder().setCustomId('btn_finalizar_aposta').setLabel('Finalizar Aposta').setStyle(ButtonStyle.Danger).setEmoji('🗑️')
+    );
+
+    await canal.send({
+        content: `⚙️ **Painel do Mediador** (<@${userId}>)\n> Selecione uma ação abaixo ou use \`.aux\` sempre que precisar.`,
+        components: [rowMediador]
+    });
 }
 
 async function handleButtonInteraction(interaction, deps = {}) {
@@ -27,6 +77,8 @@ async function handleButtonInteraction(interaction, deps = {}) {
 
     const { customId, user, message, guild, member } = interaction;
     if (!customId) return;
+
+    if (!global.coinsJogadores) global.coinsJogadores = new Map();
 
     const taxaAdmFixa = 0.05;
 
@@ -101,6 +153,151 @@ async function handleButtonInteraction(interaction, deps = {}) {
         return primeiraConfig || { chave: 'Não configurada', nome: 'SAMURAI E-SPORTS', mensagem: '' };
     }
 
+    async function obterJogadoresDaPartida() {
+        const dadosCanal = confirmadosPartida.get(interaction.channelId);
+        if (dadosCanal && Array.isArray(dadosCanal.jogadoresIds) && dadosCanal.jogadoresIds.length > 0) {
+            return dadosCanal.jogadoresIds;
+        }
+
+        if (interaction.channel) {
+            const msgs = await interaction.channel.messages.fetch({ limit: 15 }).catch(() => null);
+            if (msgs) {
+                const msgComJogadores = msgs.find(m =>
+                    m.embeds &&
+                    m.embeds[0] &&
+                    m.embeds[0].fields.some(f => f.name.toLowerCase().includes('jogadores'))
+                );
+                if (msgComJogadores) {
+                    const campoJog = msgComJogadores.embeds[0].fields.find(f => f.name.toLowerCase().includes('jogadores'));
+                    if (campoJog) {
+                        const ids = [...campoJog.value.matchAll(/<@!?(\d+)>/g)].map(m => m[1]);
+                        if (ids.length > 0) return [...new Set(ids)];
+                    }
+                }
+            }
+        }
+        return [];
+    }
+
+    async function obterMediadorDaPartida() {
+        if (message && message.embeds && message.embeds[0]) {
+            const campoMed = message.embeds[0].fields.find(f => f.name.toLowerCase().includes('mediador'));
+            if (campoMed) {
+                const match = campoMed.value.match(/<@!?(\d+)>/);
+                if (match) return match[1];
+            }
+        }
+        if (message && message.content) {
+            const matchContent = message.content.match(/<@!?(\d+)>/);
+            if (matchContent) return matchContent[1];
+        }
+        if (Array.isArray(filaMediadores) && filaMediadores.length > 0) {
+            return filaMediadores[0];
+        }
+        return user.id;
+    }
+
+    async function obterValorBasePartida() {
+        let valorApostaBase = 0.20;
+        if (message && message.embeds && message.embeds[0]) {
+            const campoValor = message.embeds[0].fields.find(f => f.name.toLowerCase().includes('preço') || f.name.toLowerCase().includes('valor'));
+            if (campoValor) {
+                const match = campoValor.value.match(/R\$\s*([\d,.]+)/);
+                if (match) return parseFloat(match[1].replace(/\./g, '').replace(',', '.'));
+            }
+        }
+        if (interaction.channel) {
+            const msgs = await interaction.channel.messages.fetch({ limit: 15 }).catch(() => null);
+            if (msgs) {
+                const msgComPreco = msgs.find(m =>
+                    m.embeds &&
+                    m.embeds[0] &&
+                    m.embeds[0].fields.some(f => f.name.toLowerCase().includes('preço') || f.name.toLowerCase().includes('valor'))
+                );
+                if (msgComPreco) {
+                    const campoValor = msgComPreco.embeds[0].fields.find(f => f.name.toLowerCase().includes('preço') || f.name.toLowerCase().includes('valor'));
+                    if (campoValor) {
+                        const match = campoValor.value.match(/R\$\s*([\d,.]+)/);
+                        if (match) return parseFloat(match[1].replace(/\./g, '').replace(',', '.'));
+                    }
+                }
+            }
+        }
+        return valorApostaBase;
+    }
+
+    async function responderOpcoesMenuAposta(isReply = false) {
+        const rowEscolhaModo = new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+                .setCustomId('btn_modo_vencedor')
+                .setLabel('Definir Vencedor')
+                .setStyle(ButtonStyle.Success)
+                .setEmoji('👑'),
+            new ButtonBuilder()
+                .setCustomId('btn_modo_wo')
+                .setLabel('W.O')
+                .setStyle(ButtonStyle.Secondary)
+                .setEmoji('⚡')
+        );
+
+        const payload = {
+            content: '🎮 **Menu da Aposta**\n> Escolha entre **Definir Vencedor** ou **W.O** (ambos dão **+1 Coin** ao vencedor).',
+            components: [rowEscolhaModo],
+            ephemeral: true
+        };
+
+        return isReply ? interaction.reply(payload).catch(() => {}) : interaction.followUp(payload).catch(() => {});
+    }
+
+    async function responderSelecaoJogadores(motivoTipo = 'vencedor', isReply = false) {
+        const jogadoresIds = await obterJogadoresDaPartida();
+        if (jogadoresIds.length === 0) {
+            const errPayload = {
+                content: '⚠️ Não encontrei os jogadores desta partida.',
+                ephemeral: true
+            };
+            return isReply ? interaction.reply(errPayload).catch(() => {}) : interaction.followUp(errPayload).catch(() => {});
+        }
+
+        const prefixo = motivoTipo === 'wo' ? 'btn_confirmar_wo' : 'btn_confirmar_vencedor';
+        const rotulo = motivoTipo === 'wo' ? 'W.O' : 'Vencedor';
+        const tituloTexto = motivoTipo === 'wo'
+            ? '⚡ **Quem venceu por W.O?** (+1 Coin)'
+            : '👑 **Quem venceu a partida?** (+1 Coin)';
+
+        const botoes = jogadoresIds.slice(0, 5).map((id, idx) =>
+            new ButtonBuilder()
+                .setCustomId(`${prefixo}|${id}`)
+                .setLabel(`${rotulo} ${idx + 1}`)
+                .setStyle(ButtonStyle.Success)
+                .setEmoji(motivoTipo === 'wo' ? '⚡' : '👑')
+        );
+
+        const listaTexto = jogadoresIds.map((id, idx) => `**${idx + 1}.** <@${id}>`).join('\n');
+        const payload = {
+            content: `${tituloTexto}\n${listaTexto}`,
+            components: [new ActionRowBuilder().addComponents(botoes)],
+            ephemeral: true
+        };
+
+        return isReply ? interaction.reply(payload).catch(() => {}) : interaction.followUp(payload).catch(() => {});
+    }
+
+    async function enviarBlocoLiberarPix(canal, mediadorId, valorApostaBase) {
+        const rowLiberarPix = new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+                .setCustomId(`btn_liberar_pagamento|${mediadorId}|${valorApostaBase}`)
+                .setLabel('Liberar Pix')
+                .setStyle(ButtonStyle.Secondary)
+                .setEmoji('💠')
+        );
+
+        await canal.send({
+            content: `Aguarde o mediador <@${mediadorId}> liberar sua chave.`,
+            components: [rowLiberarPix]
+        });
+    }
+
     if (interaction.isModalSubmit() && customId === 'modal_config_pix') {
         const chave = interaction.fields.getTextInputValue('input_chave_pix');
         const nome = interaction.fields.getTextInputValue('input_nome_pix');
@@ -166,8 +363,160 @@ async function handleButtonInteraction(interaction, deps = {}) {
         }).catch(() => {});
     }
 
+    if (interaction.isStringSelectMenu() && customId === 'menu_aux_partida') {
+        const temPermissao = await verificarPermissaoMediadorOuAdmin();
+        if (!temPermissao) {
+            return interaction.reply({
+                content: '❌ **Acesso Negado:** Apenas o mediador responsável ou administradores podem usar este menu.',
+                ephemeral: true
+            }).catch(() => {});
+        }
+
+        const escolha = interaction.values[0];
+        if (escolha === 'menu_da_aposta') {
+            return responderOpcoesMenuAposta(true);
+        }
+        if (escolha === 'finalizar_aposta') {
+            await interaction.reply({ content: '🗑️ Finalizando aposta e fechando o canal...', ephemeral: true }).catch(() => {});
+            setTimeout(async () => {
+                await interaction.channel.delete().catch(() => {});
+            }, 1500);
+            return;
+        }
+        if (escolha === 'revancha') {
+            interaction.customId = 'btn_revancha';
+        }
+    }
+
     if (!interaction.deferred && !interaction.replied) {
         await interaction.deferUpdate().catch(() => {});
+    }
+
+    if (interaction.customId === 'btn_menu_da_aposta') {
+        const temPermissao = await verificarPermissaoMediadorOuAdmin();
+        if (!temPermissao) {
+            return interaction.followUp({
+                content: '❌ **Acesso Negado:** Apenas o mediador responsável ou administradores podem usar o Menu da Aposta.',
+                ephemeral: true
+            }).catch(() => {});
+        }
+        return responderOpcoesMenuAposta(false);
+    }
+
+    if (interaction.customId === 'btn_modo_vencedor') {
+        const temPermissao = await verificarPermissaoMediadorOuAdmin();
+        if (!temPermissao) {
+            return interaction.followUp({
+                content: '❌ **Acesso Negado:** Apenas o mediador responsável ou administradores podem definir o vencedor.',
+                ephemeral: true
+            }).catch(() => {});
+        }
+        return responderSelecaoJogadores('vencedor', false);
+    }
+
+    if (interaction.customId === 'btn_modo_wo') {
+        const temPermissao = await verificarPermissaoMediadorOuAdmin();
+        if (!temPermissao) {
+            return interaction.followUp({
+                content: '❌ **Acesso Negado:** Apenas o mediador responsável ou administradores podem aplicar W.O.',
+                ephemeral: true
+            }).catch(() => {});
+        }
+        return responderSelecaoJogadores('wo', false);
+    }
+
+    if (interaction.customId.startsWith('btn_confirmar_vencedor|') || interaction.customId.startsWith('btn_confirmar_wo|')) {
+        const temPermissao = await verificarPermissaoMediadorOuAdmin();
+        if (!temPermissao) {
+            return interaction.followUp({
+                content: '❌ **Acesso Negado:** Apenas o mediador responsável ou administradores podem confirmar o vencedor.',
+                ephemeral: true
+            }).catch(() => {});
+        }
+
+        const ehWo = interaction.customId.startsWith('btn_confirmar_wo|');
+        const vencedorId = interaction.customId.split('|')[1];
+        const totalCoinsAtual = (global.coinsJogadores.get(vencedorId) || 0) + 1;
+        global.coinsJogadores.set(vencedorId, totalCoinsAtual);
+
+        const embedVitoria = new EmbedBuilder()
+            .setColor('#00ff88')
+            .setThumbnail(GIF_SAMURAI_THUMBNAIL)
+            .setTitle(ehWo ? `${EMOJI_COROA} VITÓRIA POR W.O | SAMURAI E-SPORTS` : `${EMOJI_COROA} VENCEDOR DEFINIDO | SAMURAI E-SPORTS`)
+            .setDescription(
+                `🏆 Vencedor: <@${vencedorId}>${ehWo ? ' *(por W.O)*' : ''}\n` +
+                `🪙 Recompensa: **+1 Coin** pela vitória\n` +
+                `💰 Total de Coins: **${totalCoinsAtual}**`
+            );
+
+        await interaction.channel.send({
+            content: `<@${vencedorId}>`,
+            embeds: [embedVitoria]
+        }).catch(() => {});
+
+        await interaction.followUp({
+            content: `✅ Vitória${ehWo ? ' por W.O' : ''} registrada para <@${vencedorId}> (+1 Coin).`,
+            ephemeral: true
+        }).catch(() => {});
+        return;
+    }
+
+    if (interaction.customId === 'btn_revancha') {
+        const temPermissao = await verificarPermissaoMediadorOuAdmin();
+        if (!temPermissao) {
+            return interaction.followUp({
+                content: '❌ **Acesso Negado:** Apenas o mediador responsável ou administradores podem iniciar revancha.',
+                ephemeral: true
+            }).catch(() => {});
+        }
+
+        const mediadorId = await obterMediadorDaPartida();
+        const valorApostaBase = await obterValorBasePartida();
+        const jogadoresIds = await obterJogadoresDaPartida();
+        const statusJogadoresTexto = jogadoresIds.length > 0
+            ? jogadoresIds.map(id => `<@${id}>`).join(' vs ')
+            : 'Jogadores';
+
+        const dadosCanal = confirmadosPartida.get(interaction.channelId) || {};
+        const tipoPartida = dadosCanal.tipoPartida || 'Mobile';
+        const modoTexto = dadosCanal.modoTexto || '1x1';
+        const selecaoTexto = dadosCanal.selecaoTexto || tipoPartida;
+        const valorTotalPartida = Number((valorApostaBase + taxaAdmFixa).toFixed(2));
+
+        try {
+            const mensagens = await interaction.channel.messages.fetch({ limit: 30 });
+            await interaction.channel.bulkDelete(mensagens, true).catch(() => {});
+        } catch (err) {
+            console.error('Erro ao limpar canal na revancha:', err);
+        }
+
+        const embedRevancha = new EmbedBuilder()
+            .setTitle(`${EMOJI_COROA} ${tipoPartida} | SAMURAI E-SPORTS (REVANCHE)`)
+            .setThumbnail(GIF_SAMURAI_THUMBNAIL)
+            .setColor('#1f2023')
+            .addFields(
+                { name: `${EMOJI_FORMATO} Formato`, value: 'Free Fire', inline: false },
+                { name: `${EMOJI_FORMATO} Tipo`, value: tipoPartida, inline: false },
+                { name: `${EMOJI_FORMATO} Modo`, value: modoTexto, inline: false },
+                { name: `${EMOJI_FORMATO} Seleção`, value: selecaoTexto, inline: false },
+                { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valorApostaBase)} (+ ${formatarMoeda(taxaAdmFixa)} Taxa ADM) = **${formatarMoeda(valorTotalPartida)}**`, inline: false },
+                { name: `${EMOJI_COROA} Jogadores`, value: statusJogadoresTexto, inline: false },
+                { name: '🛡️ Mediador', value: `<@${mediadorId}>`, inline: false }
+            );
+
+        const rowBotoesRevancha = new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId('btn_painel_mediador').setLabel('Painel do mediador').setStyle(ButtonStyle.Primary).setEmoji('🔧'),
+            new ButtonBuilder().setCustomId('btn_fornecer_sala').setLabel('Fornecer sala').setStyle(ButtonStyle.Secondary)
+        );
+
+        await interaction.channel.send({
+            content: `🔁 **REVANCHE INICIADA** | 🛡️ <@${mediadorId}> | ${statusJogadoresTexto}`,
+            embeds: [embedRevancha],
+            components: [rowBotoesRevancha, criarMenuAuxiliarPartida()]
+        }).catch(() => {});
+
+        await enviarBlocoLiberarPix(interaction.channel, mediadorId, valorApostaBase).catch(() => {});
+        return;
     }
 
     async function enviarPainelProfissionalPartida(canal, tipoPartida, modoTexto, statusJogadoresTexto, valorApostaBase, selecaoTexto) {
@@ -196,6 +545,16 @@ async function handleButtonInteraction(interaction, deps = {}) {
             console.error('Erro ao liberar permissão do mediador no canal:', err);
         }
 
+        const atual = confirmadosPartida.get(canal.id) || {};
+        confirmadosPartida.set(canal.id, {
+            ...atual,
+            modoTexto,
+            valorAposta: valorApostaBase,
+            tipoPartida,
+            selecaoTexto,
+            mediadorDesignado: mediadorId
+        });
+
         const valorTotalPartida = Number((parseFloat(valorApostaBase) + taxaAdmFixa).toFixed(2));
 
         const embedOficial = new EmbedBuilder()
@@ -220,22 +579,11 @@ async function handleButtonInteraction(interaction, deps = {}) {
         await canal.send({
             content: `🛡️ <@${mediadorId}> | ${statusJogadoresTexto}`,
             embeds: [embedOficial],
-            components: [rowBotoesSala]
+            components: [rowBotoesSala, criarMenuAuxiliarPartida()]
         });
 
         // Aguarda o mediador liberar o Pix para evitar vários pagamentos embolados no banco
-        const rowLiberarPix = new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-                .setCustomId('btn_liberar_pagamento')
-                .setLabel('Liberar Pix')
-                .setStyle(ButtonStyle.Secondary)
-                .setEmoji('💠')
-        );
-
-        await canal.send({
-            content: `Aguarde o mediador <@${mediadorId}> liberar sua chave.`,
-            components: [rowLiberarPix]
-        });
+        await enviarBlocoLiberarPix(canal, mediadorId, valorApostaBase);
     }
 
     async function criarCanalPrivadoEEnviarConfirmacao(jogadoresIds, modoTexto, valorAposta, tipoPartida, selecaoTexto, opcaoEscolhida = 'normal') {
@@ -370,40 +718,18 @@ async function handleButtonInteraction(interaction, deps = {}) {
         return;
     }
 
-    if (customId === 'btn_liberar_pagamento') {
+    if (interaction.customId.startsWith('btn_liberar_pagamento')) {
         const temPermissao = await verificarPermissaoMediadorOuAdmin();
         if (!temPermissao) {
             return interaction.followUp({ content: '❌ **Acesso Negado:** Apenas o mediador responsável por esta partida ou administradores podem liberar o Pix.', ephemeral: true }).catch(() => {});
         }
 
-        let mediadorId = (Array.isArray(filaMediadores) && filaMediadores.length > 0) ? filaMediadores[0] : user.id;
-        if (message && message.embeds && message.embeds[0]) {
-            const campoMed = message.embeds[0].fields.find(f => f.name.toLowerCase().includes('mediador'));
-            if (campoMed) {
-                const match = campoMed.value.match(/<@!?(\d+)>/);
-                if (match) mediadorId = match[1];
-            }
-        } else if (message && message.content) {
-            const matchContent = message.content.match(/<@!?(\d+)>/);
-            if (matchContent) mediadorId = matchContent[1];
-        }
-
+        const partesPix = interaction.customId.split('|');
+        let mediadorId = partesPix[1] || await obterMediadorDaPartida();
         const configPix = obterConfigPixMediador(mediadorId);
 
-        let valorApostaBase = 0.20;
-        if (interaction.channel) {
-            const mensagensRecentes = await interaction.channel.messages.fetch({ limit: 10 }).catch(() => null);
-            if (mensagensRecentes) {
-                const msgComPreco = mensagensRecentes.find(m => m.embeds && m.embeds[0] && m.embeds[0].fields.some(f => f.name.toLowerCase().includes('preço') || f.name.toLowerCase().includes('valor')));
-                if (msgComPreco) {
-                    const campoValor = msgComPreco.embeds[0].fields.find(f => f.name.toLowerCase().includes('preço') || f.name.toLowerCase().includes('valor'));
-                    if (campoValor) {
-                        const match = campoValor.value.match(/R\$\s*([\d,.]+)/);
-                        if (match) valorApostaBase = parseFloat(match[1].replace(/\./g, '').replace(',', '.'));
-                    }
-                }
-            }
-        }
+        let valorApostaBase = partesPix[2] ? parseFloat(partesPix[2]) : await obterValorBasePartida();
+        if (isNaN(valorApostaBase)) valorApostaBase = 0.20;
 
         const valorTotalPartida = Number((valorApostaBase + taxaAdmFixa).toFixed(2));
         const mensagemExtra = configPix.mensagem
@@ -442,7 +768,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
         return;
     }
 
-    if (customId === 'btn_fornecer_sala') {
+    if (interaction.customId === 'btn_fornecer_sala') {
         const temPermissao = await verificarPermissaoMediadorOuAdmin();
         if (!temPermissao) {
             return interaction.followUp({ content: '❌ **Acesso Negado:** Apenas o mediador responsável ou administradores podem fornecer a sala.', ephemeral: true }).catch(() => {});
@@ -518,32 +844,20 @@ async function handleButtonInteraction(interaction, deps = {}) {
             return interaction.followUp({ content: '❌ **Acesso Negado:** Você não tem permissão para abrir o painel do mediador.', ephemeral: true }).catch(() => {});
         }
 
-        const rowMediador = new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId('btn_cancelar_fila').setLabel('Cancelar fila').setStyle(ButtonStyle.Danger),
-            new ButtonBuilder().setCustomId('btn_finalizar_fila').setLabel('Finalizar fila').setStyle(ButtonStyle.Success)
-        );
-
-        await interaction.channel.send({
-            content: '⚙️ **Painel do Mediador**\n> Selecione uma ação abaixo.',
-            components: [rowMediador]
-        }).catch(() => {});
+        await enviarPainelAcoesMediador(interaction.channel, user.id).catch(() => {});
         return;
     }
 
-    if (customId === 'btn_cancelar_fila' || customId === 'btn_finalizar_fila') {
+    if (interaction.customId === 'btn_cancelar_fila' || interaction.customId === 'btn_finalizar_aposta') {
         const temPermissao = await verificarPermissaoMediadorOuAdmin();
         if (!temPermissao) {
-            return interaction.followUp({ content: '❌ **Acesso Negado:** Apenas mediadores ou administradores podem usar estes controles.', ephemeral: true }).catch(() => {});
+            return interaction.followUp({ content: '❌ **Acesso Negado:** Apenas mediadores ou administradores podem finalizar a aposta.', ephemeral: true }).catch(() => {});
         }
 
-        if (customId === 'btn_cancelar_fila') {
-            await interaction.channel.send('⚠️ Fila cancelada pelo mediador. Fechando canal...').catch(() => {});
-            setTimeout(async () => {
-                await interaction.channel.delete().catch(() => {});
-            }, 2000);
-        } else {
-            await interaction.channel.send('✅ Partida finalizada com sucesso!').catch(() => {});
-        }
+        await interaction.channel.send('🗑️ Aposta finalizada pelo mediador. Fechando canal...').catch(() => {});
+        setTimeout(async () => {
+            await interaction.channel.delete().catch(() => {});
+        }, 2000);
         return;
     }
 
@@ -735,4 +1049,4 @@ async function handleButtonInteraction(interaction, deps = {}) {
     }
 }
 
-module.exports = { handleButtonInteraction };
+module.exports = { handleButtonInteraction, enviarPainelAcoesMediador };
