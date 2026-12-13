@@ -2,7 +2,18 @@
 // CÓDIGO COMPLETO FINAL & INTEGRADO (LAYOUT LIMPO E PADRONIZADO)
 // ============================================================================
 
-const { Client, GatewayIntentBits, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, ChannelType, PermissionFlagsBits, StringSelectMenuBuilder, StringSelectMenuOptionBuilder } = require('discord.js');
+const {
+    Client,
+    GatewayIntentBits,
+    ActionRowBuilder,
+    ButtonBuilder,
+    ButtonStyle,
+    EmbedBuilder,
+    ChannelType,
+    PermissionFlagsBits,
+    StringSelectMenuBuilder,
+    StringSelectMenuOptionBuilder
+} = require('discord.js');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -73,7 +84,7 @@ function formatarMoeda(valor) {
     return Number(valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
-client.once('clientReady', () => {
+client.once('ready', () => {
     console.log(`Bot online como: ${client.user.tag}`);
 });
 
@@ -140,9 +151,8 @@ async function puxarProximoMediador(guild, jogadoresPartida, tipoModo, valorApos
             embeds: [embedConfirmacao],
             components: [botoesConfirmacao]
         });
-
     } catch (e) {
-        console.log("Erro ao criar canal privado automático:", e);
+        console.log('Erro ao criar canal privado automático:', e);
     }
 }
 
@@ -173,7 +183,7 @@ async function atualizarPainelMediadoresPorMensagem(message) {
     try {
         await message.edit({ embeds: [embedAtualizado], components: [row] });
     } catch (e) {
-        console.log("Erro ao atualizar painel de mediadores:", e);
+        console.log('Erro ao atualizar painel de mediadores:', e);
     }
 }
 
@@ -266,7 +276,7 @@ client.on('messageCreate', async (message) => {
                 await msg.delete().catch(() => {});
             }
         } catch (e) {
-            console.log("Erro ao limpar mensagens:", e);
+            console.log('Erro ao limpar mensagens:', e);
         }
         return;
     }
@@ -420,7 +430,7 @@ client.on('messageCreate', async (message) => {
 });
 
 // ==========================================
-// INTERAÇÕES (TICKETS E BOTÕES)
+// INTERAÇÕES (TICKETS, MODAIS E BOTÕES)
 // ==========================================
 client.on('interactionCreate', async (interaction) => {
     if (interaction.isStringSelectMenu() && interaction.customId === 'criar_ticket') {
@@ -473,13 +483,13 @@ client.on('interactionCreate', async (interaction) => {
 
             await interaction.editReply({ content: `✅ Seu ticket foi criado com sucesso em ${canalPrivado}!` });
         } catch (error) {
-            console.error("Erro ao criar ticket:", error);
-            await interaction.editReply({ content: `❌ Ocorreu um erro ao criar o canal do ticket.` });
+            console.error('Erro ao criar ticket:', error);
+            await interaction.editReply({ content: '❌ Ocorreu um erro ao criar o canal do ticket.' });
         }
         return;
     }
 
-    if (interaction.customId === 'btn_ver_qrcode') {
+    if (interaction.isButton() && interaction.customId === 'btn_ver_qrcode') {
         const config = pixConfig[interaction.user.id] || Object.values(pixConfig)[0];
         if (!config || !config.chave) {
             return interaction.reply({ content: '❌ Nenhuma chave Pix configurada ainda! Use **Configurar Pix** primeiro.', ephemeral: true }).catch(() => {});
