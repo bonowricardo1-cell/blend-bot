@@ -39,7 +39,7 @@ let pixConfig = {};
 const GIF_SAMURAI_THUMBNAIL = 'https://i.postimg.cc/mrQXnhwx/ezgif-26aec8508db04754.gif?v=2';
 
 // Emojis personalizados padronizados
-const EMOJI_COROA = '<a:coroa:1545612976877346826>';
+const EMOJI_COROA = '<a:jogadores:1545612976877346826>';
 const EMOJI_FORMATO = '<a:formato:1545612907763728424>';
 const EMOJI_MOEDAS = '<a:moedas:1545612654746411048>';
 
@@ -66,7 +66,7 @@ function formatarMoeda(valor) {
     return Number(valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
-client.once('ready', () => {
+client.once('clientReady', () => {
     console.log(`Bot online como: ${client.user.tag}`);
 });
 
@@ -119,7 +119,7 @@ async function puxarProximoMediador(guild, jogadoresPartida, tipoModo, valorApos
                 { name: `${EMOJI_FORMATO} Modo:`, value: `${tipoModo.toUpperCase()}`, inline: false },
                 { name: `${EMOJI_MOEDAS} Valor da Aposta:`, value: `${formatarMoeda(valorAposta)} (Taxa ADM: ${formatarMoeda(taxaAdm)})`, inline: false },
                 { name: '🛡️ Mediador Designado:', value: `<@${admId}>`, inline: false },
-                { name: '👤 Jogadores', value: statusJogadores, inline: false }
+                { name: `${EMOJI_COROA} Jogadores`, value: statusJogadores, inline: false }
             )
             .setFooter({ text: 'Ambos os jogadores devem confirmar para liberar o Pix e iniciar a partida.' });
 
@@ -209,7 +209,7 @@ async function atualizarPainelMisto(interaction, chaveFila) {
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: fila.formato, inline: false },
                 { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(fila.valor)} (Taxa ADM: ${formatarMoeda(taxaAdm)})`, inline: false },
-                { name: '👤 Jogadores', value: listaTexto, inline: false }
+                { name: `${EMOJI_COROA} Jogadores`, value: listaTexto, inline: false }
             )
             .setColor('#0099ff');
 
@@ -294,7 +294,7 @@ client.on('messageCreate', async (message) => {
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: nomeFormato, inline: false },
                 { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valor)} (Taxa ADM: ${formatarMoeda(taxaAdm)})`, inline: false },
-                { name: '👤 Jogadores', value: 'Sem jogadores...', inline: false }
+                { name: `${EMOJI_COROA} Jogadores`, value: 'Sem jogadores...', inline: false }
             )
             .setColor('#0099ff');
 
@@ -337,7 +337,7 @@ client.on('messageCreate', async (message) => {
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: configuracao.formato, inline: false },
                 { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(configuracao.valor)} (Taxa ADM: ${formatarMoeda(taxaAdm)})`, inline: false },
-                { name: '👤 Jogadores', value: 'Sem jogadores...', inline: false }
+                { name: `${EMOJI_COROA} Jogadores`, value: 'Sem jogadores...', inline: false }
             )
             .setColor('#0099ff');
 
@@ -391,21 +391,6 @@ client.on('messageCreate', async (message) => {
 // INTERAÇÕES (TICKETS E BOTÕES)
 // ==========================================
 client.on('interactionCreate', async (interaction) => {
-    if (interaction.isModalSubmit() && interaction.customId === 'modal_config_pix') {
-        const chave = interaction.fields.getTextInputValue('input_chave_pix');
-        const nome = interaction.fields.getTextInputValue('input_nome_pix');
-        const mensagem = interaction.fields.getTextInputValue('input_msg_pix');
-
-        pixConfig[interaction.user.id] = { chave, nome, mensagem };
-        await salvarPix();
-
-        await interaction.reply({
-            content: `✅ **Configuração salva com sucesso!**\n\n🔑 **Chave:** \`${chave}\`\n👤 **Nome:** ${nome}\n📝 **Mensagem:** ${mensagem || 'Nenhuma'}`,
-            ephemeral: true
-        });
-        return;
-    }
-
     if (interaction.isStringSelectMenu() && interaction.customId === 'criar_ticket') {
         if (!interaction.deferred && !interaction.replied) {
             await interaction.deferReply({ ephemeral: true }).catch(() => {});
@@ -462,18 +447,19 @@ client.on('interactionCreate', async (interaction) => {
         return;
     }
 
-    await handleButtonInteraction(
-        interaction, 
-        client, 
-        confirmadosPartida, 
-        pixConfig, 
-        filaMediadores, 
-        atualizarPainelMediadoresPorMensagem, 
-        puxarProximoMediador, 
-        atualizarPainelMisto, 
-        formatarMoeda, 
-        salvarPix
-    );
+    await handleButtonInteraction(interaction, {
+        client,
+        confirmadosPartida,
+        filaMediadores,
+        pixConfig,
+        salvarPix,
+        formatarMoeda,
+        puxarProximoMediador,
+        atualizarPainelMediadoresPorMensagem,
+        atualizarPainelMisto,
+        limitesFila,
+        filasMistas
+    });
 });
 
 client.login(process.env.DISCORD_TOKEN);
