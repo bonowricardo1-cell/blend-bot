@@ -189,11 +189,9 @@ async function processarMensagemPagamentoPG(message, deps = {}) {
     }
 
     const configPix = (mediadorId && pixConfig[mediadorId]) || Object.values(pixConfig)[0] || {};
-    const nomeEsperadoRaw = (configPix.nome && configPix.nome.trim()) ? configPix.nome.trim() : 'JOSE MARTINS';
+    const nomeRecebedorRaw = (configPix.nome && configPix.nome.trim()) ? configPix.nome.trim() : 'JOSE MARTINS';
 
     const nomeDigitadoNorm = normalizarNomePix(nomeDigitadoRaw);
-    const nomeEsperadoNorm = normalizarNomePix(nomeEsperadoRaw);
-
     const canalEstado = estadoPixCanais.get(message.channel.id) || { jogadores: {} };
     const registroAnterior = canalEstado.jogadores[message.author.id];
 
@@ -204,30 +202,27 @@ async function processarMensagemPagamentoPG(message, deps = {}) {
         return true;
     }
 
-    const bateComTitular = Boolean(nomeDigitadoNorm) && nomeDigitadoNorm === nomeEsperadoNorm;
-
-    if (!bateComTitular) {
+    if (!nomeDigitadoNorm) {
         canalEstado.jogadores[message.author.id] = {
-            status: 'nao_encontrado',
-            nomeInformado: nomeDigitadoRaw || '(vazio)',
+            status: 'incompleto',
+            nomeInformado: '(vazio)',
             atualizadoEm: Date.now()
         };
         estadoPixCanais.set(message.channel.id, canalEstado);
 
-        const embedNaoEncontrado = new EmbedBuilder()
+        const embedIncompleto = new EmbedBuilder()
             .setColor(COR_SAMURAI_VERMELHO)
-            .setTitle('❌ PIX NÃO ENCONTRADO | CONFERÊNCIA NECESSÁRIA')
+            .setTitle('❌ FORMATO INCOMPLETO | INFORME O NOME')
             .setDescription(
                 `Jogador: <@${message.author.id}>\n` +
                 `Enviado: \`${conteudo}\`\n` +
-                `Esperado: **PG ${nomeEsperadoRaw.toUpperCase()}**\n` +
-                `Status: **Pix não encontrado / aguardando verificação do mediador**`
+                `Use o formato: **PG NOME** (ex.: \`PG DIOGO SILVA\` ou \`PG ${nomeRecebedorRaw.toUpperCase()}\`)`
             )
-            .setFooter({ text: 'SAMURAI E-SPORTS • Confira o nome do recebedor e o extrato' });
+            .setFooter({ text: 'SAMURAI E-SPORTS • Conferência de Pix' });
 
         await message.reply({
             content: mediadorId ? `<@${mediadorId}>` : null,
-            embeds: [embedNaoEncontrado]
+            embeds: [embedIncompleto]
         }).catch(() => {});
         return true;
     }
@@ -235,6 +230,7 @@ async function processarMensagemPagamentoPG(message, deps = {}) {
     canalEstado.jogadores[message.author.id] = {
         status: 'aguardando_confirmacao',
         nomeInformado: nomeDigitadoRaw,
+        recebedorPix: nomeRecebedorRaw,
         atualizadoEm: Date.now()
     };
     estadoPixCanais.set(message.channel.id, canalEstado);
@@ -248,11 +244,12 @@ async function processarMensagemPagamentoPG(message, deps = {}) {
         .setColor(COR_SAMURAI_VERMELHO)
         .setTitle('⏳ AGUARDANDO CONFIRMAÇÃO DO PIX')
         .setDescription(
-            `Jogador: <@${message.author.id}>\n` +
-            `Confirmação: **PG ${nomeDigitadoRaw.toUpperCase()}**${valorTotalTexto}\n` +
-            `Status: **Aguardando confirmação do mediador**`
+            `Pagador (Discord): <@${message.author.id}>\n` +
+            `Informado: **PG ${nomeDigitadoRaw.toUpperCase()}**\n` +
+            `Recebedor (Pix): **${nomeRecebedorRaw.toUpperCase()}**${valorTotalTexto}\n` +
+            `Status: **Aguardando confirmação do mediador no extrato**`
         )
-        .setFooter({ text: 'Apenas o mediador ou ADM deve clicar em Confirmar Pix após conferir.' });
+        .setFooter({ text: 'Apenas o mediador ou ADM deve clicar em Confirmar Pix após conferir o banco.' });
 
     const rowConfirmar = new ActionRowBuilder().addComponents(
         new ButtonBuilder()
@@ -717,7 +714,8 @@ async function handleButtonInteraction(interaction, deps = {}) {
             .setColor(COR_SAMURAI_VERMELHO)
             .setTitle('✅ PIX CONFIRMADO | SAMURAI E-SPORTS')
             .setDescription(
-                `Jogador: <@${jogadorPaganteId}>\n` +
+                `Pagador: <@${jogadorPaganteId}>\n` +
+                (reg.nomeInformado ? `Informado: **PG ${String(reg.nomeInformado).toUpperCase()}**\n` : '') +
                 `Confirmado por: <@${user.id}>\n` +
                 `Status: **Pix confirmado pelo mediador**`
             )
