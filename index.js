@@ -9,7 +9,7 @@ const path = require('path');
 
 // Importações dos módulos modularizados
 const { limitesFila, filasMistas } = require('./config/queues');
-const { handleButtonInteraction } = require('./handlers/buttonHandler');
+const { handleButtonInteraction, enviarPainelAcoesMediador } = require('./handlers/buttonHandler');
 const { salvarPixNoGitHub } = require('./utils/github');
 
 const PORT = process.env.PORT || 10000;
@@ -76,8 +76,8 @@ client.once('clientReady', () => {
 async function puxarProximoMediador(guild, jogadoresPartida, tipoModo, valorAposta, canalOrigem) {
     if (filaMediadores.length === 0) {
         try {
-            await canalOrigem.send({ 
-                content: `⚠️ A fila de **${tipoModo.toUpperCase()} (${formatarMoeda(valorAposta)})** encheu, mas **não há nenhum mediador na fila de mediadores!** Entrem na fila usando \`!mediador\`.` 
+            await canalOrigem.send({
+                content: `⚠️ A fila de **${tipoModo.toUpperCase()} (${formatarMoeda(valorAposta)})** encheu, mas **não há nenhum mediador na fila de mediadores!** Entrem na fila usando \`!mediador\`.`
             });
         } catch (err) {}
         return;
@@ -225,6 +225,21 @@ async function atualizarPainelMisto(interaction, chaveFila) {
 // ==========================================
 client.on('messageCreate', async (message) => {
     if (message.author.bot) return;
+
+    if (message.content.trim().toLowerCase() === '.aux') {
+        const ehAdm = message.member && (
+            message.member.permissions.has(PermissionFlagsBits.Administrator) ||
+            message.member.permissions.has(PermissionFlagsBits.ManageGuild) ||
+            filaMediadores.includes(message.author.id)
+        );
+        if (!ehAdm) return;
+
+        await message.delete().catch(() => {});
+        if (typeof enviarPainelAcoesMediador === 'function') {
+            await enviarPainelAcoesMediador(message.channel, message.author.id).catch(() => {});
+        }
+        return;
+    }
 
     if (message.content.startsWith('!limpar')) {
         try {
