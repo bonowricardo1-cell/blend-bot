@@ -23,7 +23,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
     const { customId, user, message, guild, member } = interaction;
     if (!customId) return;
 
-    const taxaAdmFixa = 0.15;
+    const taxaAdmFixa = 0.05;
 
     function detectarFormatoCanal(tipoModo, canal) {
         const modoLimpo = String(tipoModo || '').toUpperCase();
@@ -39,11 +39,12 @@ async function handleButtonInteraction(interaction, deps = {}) {
     }
 
     function montarEmbedFilaPadrao(tituloModo, formatoTexto, valorBase, listaJogadoresTexto = 'Sem jogadores...') {
+        const tituloFinal = formatoTexto || `${String(tituloModo).toUpperCase()}`;
         return new EmbedBuilder()
-            .setTitle(`${String(tituloModo).toUpperCase()} | Fila`)
+            .setTitle(`${EMOJI_COROA} ${tituloFinal} | SAMURAI E-SPORTS`)
             .setThumbnail(GIF_SAMURAI_THUMBNAIL)
             .addFields(
-                { name: `${EMOJI_FORMATO} Formato`, value: formatoTexto, inline: false },
+                { name: `${EMOJI_FORMATO} Formato`, value: tituloFinal, inline: false },
                 { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valorBase)} (Taxa ADM: ${formatarMoeda(taxaAdmFixa)})`, inline: false },
                 { name: `${EMOJI_COROA} Jogadores`, value: listaJogadoresTexto, inline: false }
             )
