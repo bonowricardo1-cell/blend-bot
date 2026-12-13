@@ -22,6 +22,7 @@ const EMOJI_MOEDAS = '<a:moedas:1545612654746411048>';
 const COR_SAMURAI_VERMELHO = '#FF0000';
 
 const statsFile = path.join(__dirname, '..', 'config', 'statsJogadores.json');
+const estadoPixCanais = new Map();
 
 function carregarStats() {
     if (fs.existsSync(statsFile)) {
@@ -90,6 +91,16 @@ function montarEmbedPerfil(targetUser, perfil) {
         .setFooter({ text: 'SAMURAI E-SPORTS • Histórico de Apostas' });
 }
 
+function normalizarNomePix(texto) {
+    return String(texto || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+}
+
 function gerarUrlQrCodePadrao() {
     const dadoQr = encodeURIComponent('SAMURAI-ESPORTS-PIX-EXEMPLO');
     return `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${dadoQr}&color=000000&bgcolor=ffffff&margin=2&ecc=M`;
@@ -144,6 +155,120 @@ async function enviarPainelAcoesMediador(canal, userId) {
         embeds: [embedPainel],
         components: [rowMediador]
     });
+}
+
+async function processarMensagemPagamentoPG(message, deps = {}) {
+    const {
+        confirmadosPartida = new Map(),
+        filaMediadores = [],
+        pixConfig = {},
+        formatarMoeda = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+    } = deps;
+
+    if (!message || message.author.bot || !message.guild || !message.channel) return false;
+
+    const conteudo = message.content.trim();
+    if (!/^pg\b/i.test(conteudo)) return false;
+
+    const nomeDigitadoRaw = conteudo.replace(/^pg\s*/i, '').trim();
+    const dadosCanal = confirmadosPartida.get(message.channel.id) || {};
+
+    let mediadorId = dadosCanal.mediadorDesignado || null;
+    if (!mediadorId && message.channel.messages) {
+        const recentes = await message.channel.messages.fetch({ limit: 15 }).catch(() => null);
+        if (recentes) {
+            const msgComMed = recentes.find(m => m.content && m.content.includes('<@'));
+            if (msgComMed) {
+                const match = msgComMed.content.match(/<@!?(\d+)>/);
+                if (match) mediadorId = match[1];
+            }
+        }
+    }
+    if (!mediadorId && Array.isArray(filaMediadores) && filaMediadores.length > 0) {
+        mediadorId = filaMediadores[0];
+    }
+
+    const configPix = (mediadorId && pixConfig[mediadorId]) || Object.values(pixConfig)[0] || {};
+    const nomeEsperadoRaw = (configPix.nome && configPix.nome.trim()) ? configPix.nome.trim() : 'JOSE MARTINS';
+
+    const nomeDigitadoNorm = normalizarNomePix(nomeDigitadoRaw);
+    const nomeEsperadoNorm = normalizarNomePix(nomeEsperadoRaw);
+
+    const canalEstado = estadoPixCanais.get(message.channel.id) || { jogadores: {} };
+    const registroAnterior = canalEstado.jogadores[message.author.id];
+
+    if (registroAnterior && registroAnterior.status === 'confirmado') {
+        await message.reply({
+            content: `✅ <@${message.author.id}>, seu Pix já foi **confirmado** pelo mediador nesta partida.`
+        }).catch(() => {});
+        return true;
+    }
+
+    const bateComTitular = Boolean(nomeDigitadoNorm) && nomeDigitadoNorm === nomeEsperadoNorm;
+
+    if (!bateComTitular) {
+        canalEstado.jogadores[message.author.id] = {
+            status: 'nao_encontrado',
+            nomeInformado: nomeDigitadoRaw || '(vazio)',
+            atualizadoEm: Date.now()
+        };
+        estadoPixCanais.set(message.channel.id, canalEstado);
+
+        const embedNaoEncontrado = new EmbedBuilder()
+            .setColor(COR_SAMURAI_VERMELHO)
+            .setTitle('❌ PIX NÃO ENCONTRADO | CONFERÊNCIA NECESSÁRIA')
+            .setDescription(
+                `Jogador: <@${message.author.id}>\n` +
+                `Enviado: \`${conteudo}\`\n` +
+                `Esperado: **PG ${nomeEsperadoRaw.toUpperCase()}**\n` +
+                `Status: **Pix não encontrado / aguardando verificação do mediador**`
+            )
+            .setFooter({ text: 'SAMURAI E-SPORTS • Confira o nome do recebedor e o extrato' });
+
+        await message.reply({
+            content: mediadorId ? `<@${mediadorId}>` : null,
+            embeds: [embedNaoEncontrado]
+        }).catch(() => {});
+        return true;
+    }
+
+    canalEstado.jogadores[message.author.id] = {
+        status: 'aguardando_confirmacao',
+        nomeInformado: nomeDigitadoRaw,
+        atualizadoEm: Date.now()
+    };
+    estadoPixCanais.set(message.channel.id, canalEstado);
+
+    const valorBase = dadosCanal.valorAposta ? parseFloat(dadosCanal.valorAposta) : null;
+    const valorTotalTexto = (!isNaN(valorBase) && valorBase > 0)
+        ? `\nValor da partida (+ R$ 0,05 taxa): **${formatarMoeda(Number((valorBase + 0.05).toFixed(2)))}**`
+        : '';
+
+    const embedAguardando = new EmbedBuilder()
+        .setColor(COR_SAMURAI_VERMELHO)
+        .setTitle('⏳ AGUARDANDO CONFIRMAÇÃO DO PIX')
+        .setDescription(
+            `Jogador: <@${message.author.id}>\n` +
+            `Confirmação: **PG ${nomeDigitadoRaw.toUpperCase()}**${valorTotalTexto}\n` +
+            `Status: **Aguardando confirmação do mediador**`
+        )
+        .setFooter({ text: 'Apenas o mediador ou ADM deve clicar em Confirmar Pix após conferir.' });
+
+    const rowConfirmar = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+            .setCustomId(`btn_confirmar_pix_pg|${message.author.id}`)
+            .setLabel('Confirmar Pix')
+            .setStyle(ButtonStyle.Success)
+            .setEmoji('✅')
+    );
+
+    await message.reply({
+        content: mediadorId ? `<@${mediadorId}>` : null,
+        embeds: [embedAguardando],
+        components: [rowConfirmar]
+    }).catch(() => {});
+
+    return true;
 }
 
 async function handleButtonInteraction(interaction, deps = {}) {
@@ -567,6 +692,48 @@ async function handleButtonInteraction(interaction, deps = {}) {
         await interaction.deferUpdate().catch(() => {});
     }
 
+    if (interaction.customId.startsWith('btn_confirmar_pix_pg|')) {
+        const temPermissao = await verificarPermissaoMediadorOuAdmin();
+        if (!temPermissao) {
+            return interaction.followUp({
+                content: '❌ **Acesso Negado:** Apenas o mediador responsável ou administradores podem confirmar o Pix.',
+                ephemeral: true
+            }).catch(() => {});
+        }
+
+        const jogadorPaganteId = interaction.customId.split('|')[1];
+        const canalEstado = estadoPixCanais.get(interaction.channelId) || { jogadores: {} };
+        const reg = canalEstado.jogadores[jogadorPaganteId] || {};
+
+        canalEstado.jogadores[jogadorPaganteId] = {
+            ...reg,
+            status: 'confirmado',
+            confirmadoPor: user.id,
+            confirmadoEm: Date.now()
+        };
+        estadoPixCanais.set(interaction.channelId, canalEstado);
+
+        const embedConfirmado = new EmbedBuilder()
+            .setColor(COR_SAMURAI_VERMELHO)
+            .setTitle('✅ PIX CONFIRMADO | SAMURAI E-SPORTS')
+            .setDescription(
+                `Jogador: <@${jogadorPaganteId}>\n` +
+                `Confirmado por: <@${user.id}>\n` +
+                `Status: **Pix confirmado pelo mediador**`
+            )
+            .setFooter({ text: 'SAMURAI E-SPORTS • Pagamento validado' });
+
+        await message.edit({
+            embeds: [embedConfirmado],
+            components: []
+        }).catch(() => {});
+
+        return interaction.followUp({
+            content: `✅ Pix de <@${jogadorPaganteId}> confirmado!`,
+            ephemeral: true
+        }).catch(() => {});
+    }
+
     if (interaction.customId === 'btn_menu_da_aposta') {
         const temPermissao = await verificarPermissaoMediadorOuAdmin();
         if (!temPermissao) {
@@ -704,6 +871,8 @@ async function handleButtonInteraction(interaction, deps = {}) {
             }).catch(() => {});
         }
 
+        estadoPixCanais.delete(interaction.channelId);
+
         const mediadorId = await obterMediadorDaPartida();
         const valorApostaBase = await obterValorBasePartida();
         const jogadoresIds = await obterJogadoresDaPartida();
@@ -750,6 +919,8 @@ async function handleButtonInteraction(interaction, deps = {}) {
     }
 
     async function enviarPainelProfissionalPartida(canal, tipoPartida, modoTexto, statusJogadoresTexto, valorApostaBase, selecaoTexto) {
+        estadoPixCanais.delete(canal.id);
+
         try {
             const mensagens = await canal.messages.fetch({ limit: 20 });
             await canal.bulkDelete(mensagens, true).catch(() => {});
@@ -1243,6 +1414,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
 module.exports = {
     handleButtonInteraction,
     enviarPainelAcoesMediador,
+    processarMensagemPagamentoPG,
     carregarStats,
     salvarStats,
     obterPerfilJogador,
