@@ -5,6 +5,11 @@ const EMOJI_COROA = '<a:jogadores:1545612976877346826>';
 const EMOJI_FORMATO = '<a:formato:1545612907763728424>';
 const EMOJI_MOEDAS = '<a:moedas:1545612654746411048>';
 
+function gerarUrlQrCodePadrao() {
+    const dadoQr = encodeURIComponent('SAMURAI-ESPORTS-PIX-EXEMPLO');
+    return `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${dadoQr}&color=000000&bgcolor=ffffff&margin=2&ecc=M`;
+}
+
 async function handleButtonInteraction(interaction, deps = {}) {
     const {
         client = interaction.client,
@@ -191,19 +196,27 @@ async function handleButtonInteraction(interaction, deps = {}) {
         });
 
         const configPix = pixConfig[mediadorId] || Object.values(pixConfig)[0] || { chave: 'Não configurada', nome: 'SAMURAI E-SPORTS', mensagem: '' };
-        const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(configPix.chave)}&color=ff0000&bgcolor=ffffff&ecc=H`;
+        const qrCodeUrl = gerarUrlQrCodePadrao();
+
+        const embedQr = new EmbedBuilder()
+            .setColor('#ffffff')
+            .setImage(qrCodeUrl);
+
+        await canal.send({ embeds: [embedQr] });
+
+        const mensagemExtra = configPix.mensagem
+            ? `${configPix.mensagem}\nApós pagar, envie **PG NOME E SOBRENOME** ou o print do comprovante.`
+            : 'Após pagar, envie **PG NOME E SOBRENOME** ou o print do comprovante.';
 
         const embedPix = new EmbedBuilder()
             .setColor('#1f2023')
-            .setTitle('Pagamento Liberado')
-            .setThumbnail(GIF_SAMURAI_THUMBNAIL)
-            .addFields(
-                { name: `${EMOJI_FORMATO} Chave Pix`, value: `\`${configPix.chave}\``, inline: false },
-                { name: `${EMOJI_FORMATO} Recebedor`, value: `\`${configPix.nome}\``, inline: false },
-                { name: `${EMOJI_MOEDAS} Valor Total`, value: `**${formatarMoeda(valorTotalPartida)}**`, inline: false }
-            )
-            .setDescription(configPix.mensagem ? `${configPix.mensagem}\n\nEscaneie o QR Code abaixo com o aplicativo do seu banco para realizar o pagamento.` : 'Escaneie o QR Code abaixo com o aplicativo do seu banco para realizar o pagamento.')
-            .setImage(qrCodeUrl);
+            .setTitle(`${EMOJI_MOEDAS} PAGAMENTO VIA PIX`)
+            .setDescription(
+                `\`${configPix.chave}\`\n` +
+                `${configPix.nome}\n` +
+                `Valor a ser pago: **${formatarMoeda(valorTotalPartida)}** por jogador\n\n` +
+                `${mensagemExtra}`
+            );
 
         await canal.send({ embeds: [embedPix] });
     }
@@ -367,19 +380,27 @@ async function handleButtonInteraction(interaction, deps = {}) {
         }
 
         const valorTotalPartida = Number((valorApostaBase + taxaAdmFixa).toFixed(2));
-        const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(configPix.chave)}&color=ff0000&bgcolor=ffffff&ecc=H`;
+        const qrCodeUrl = gerarUrlQrCodePadrao();
+
+        const embedQr = new EmbedBuilder()
+            .setColor('#ffffff')
+            .setImage(qrCodeUrl);
+
+        await interaction.channel.send({ embeds: [embedQr] }).catch(() => {});
+
+        const mensagemExtra = configPix.mensagem
+            ? `${configPix.mensagem}\nApós pagar, envie **PG NOME E SOBRENOME** ou o print do comprovante.`
+            : 'Após pagar, envie **PG NOME E SOBRENOME** ou o print do comprovante.';
 
         const embedPix = new EmbedBuilder()
             .setColor('#1f2023')
-            .setTitle('Pagamento Liberado (Reenviado)')
-            .setThumbnail(GIF_SAMURAI_THUMBNAIL)
-            .addFields(
-                { name: `${EMOJI_FORMATO} Chave Pix`, value: `\`${configPix.chave}\``, inline: false },
-                { name: `${EMOJI_FORMATO} Recebedor`, value: `\`${configPix.nome}\``, inline: false },
-                { name: `${EMOJI_MOEDAS} Valor Total`, value: `**${formatarMoeda(valorTotalPartida)}**`, inline: false }
-            )
-            .setDescription('Escaneie o QR Code abaixo com o aplicativo do seu banco.')
-            .setImage(qrCodeUrl);
+            .setTitle(`${EMOJI_MOEDAS} PAGAMENTO VIA PIX`)
+            .setDescription(
+                `\`${configPix.chave}\`\n` +
+                `${configPix.nome}\n` +
+                `Valor a ser pago: **${formatarMoeda(valorTotalPartida)}** por jogador\n\n` +
+                `${mensagemExtra}`
+            );
 
         await interaction.channel.send({ embeds: [embedPix] }).catch(() => {});
         return;
