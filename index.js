@@ -447,6 +447,21 @@ client.on('interactionCreate', async (interaction) => {
         return;
     }
 
+    if (interaction.customId === 'btn_ver_qrcode') {
+        const config = pixConfig[interaction.user.id] || Object.values(pixConfig)[0];
+        if (!config || !config.chave) {
+            return interaction.reply({ content: '❌ Nenhuma chave Pix configurada ainda! Use **Configurar Pix** primeiro.', ephemeral: true }).catch(() => {});
+        }
+        const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent('SAMURAI-ESPORTS-PIX-EXEMPLO')}&color=000000&bgcolor=ffffff&margin=2&ecc=M`;
+        const embedQrTeste = new EmbedBuilder()
+            .setColor('#ffffff')
+            .setTitle('📷 Prévia do QR Code Padrão')
+            .setDescription(`**Chave:** \`${config.chave}\`\n**Titular:** ${config.nome}`)
+            .setImage(qrUrl);
+
+        return interaction.reply({ embeds: [embedQrTeste], ephemeral: true }).catch(() => {});
+    }
+
     await handleButtonInteraction(interaction, {
         client,
         confirmadosPartida,
