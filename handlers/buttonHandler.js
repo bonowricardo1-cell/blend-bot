@@ -540,4 +540,137 @@ async function handleButtonInteraction(interaction, deps = {}) {
             }
         } else if (acao === 'sair') {
             if (!fila.emus || !fila.emus.includes(user.id)) {
+                return interaction.followUp({ content: '🚪 Você saiu da fila.', ephemeral: true }).catch(() => {});
+            if (typeof atualizarPainelMisto === 'function') {
+                await atualizarPainelMisto(interaction, chaveFilaMista);
+            }
+        }
+        return;
+    }
+
+    if (customId.includes('|')) {
+        const partes = customId.split('|');
+        if (partes.length < 4) return;
+
+        const [acao, modo, valorStr, opcaoEscolhida] = partes;
+        const valor = parseFloat(valorStr);
+        const chaveFila = `${message.id}`;
+        const maxJogadores = limitesFila[modo.toLowerCase()] || 2;
+        const infoFormato = detectarFormatoCanal(modo, interaction.channel);
+
+        if (!global.filasGlobais) global.filasGlobais = new Map();
+        if (!global.filasGlobais.has(chaveFila)) global.filasGlobais.set(chaveFila, []);
+        const listaJogadores = global.filasGlobais.get(chaveFila);
+
+        if (acao === 'entrar') {
+            if (!Array.isArray(filaMediadores) || filaMediadores.length === 0) {
                 return interaction.followUp({
+                    content: '❌ **Atenção:** Não há nenhum mediador na fila no momento! Aguarde um ADM entrar para poder apostar.',
+                    ephemeral: true
+                }).catch(() => {});
+            }
+
+            if (listaJogadores.some(j => j.id === user.id)) {
+                return interaction.followUp({ content: '❌ Você já está nesta fila!', ephemeral: true }).catch(() => {});
+            }
+
+            let totalFilasUsuario = 0;
+            for (const fKey in filasMistas) {
+                if (filasMistas[fKey].emus && filasMistas[fKey].emus.includes(user.id)) totalFilasUsuario++;
+            }
+            for (const [, lista] of global.filasGlobais.entries()) {
+                if (lista.some(j => j.id === user.id)) totalFilasUsuario++;
+            }
+            if (totalFilasUsuario >= 3) {
+                return interaction.followUp({ content: '❌ Você já atingiu o limite máximo de 3 filas simultâneas!', ephemeral: true }).catch(() => {});
+                                            }
+
+            listaJogadores.push({ id: user.id, opcao: opcaoEscolhida });
+        } else if (acao === 'sair') {
+            const index = listaJogadores.findIndex(j => j.id === user.id);
+            if (index !== -1) {
+                listaJogadores.splice(index, 1);
+                await interaction.followUp({ content: '🚪 Você saiu da fila.', ephemeral: true }).catch(() => {});
+            } else {
+                return interaction.followUp({ content: '❌ Você não está nesta fila!', ephemeral: true }).catch(() => {});
+            }
+        }
+
+        const textoJogadores = listaJogadores.length > 0
+            ? listaJogadores.map(j => `<@${j.id}> | ${j.opcao}`).join('\n')
+            : 'Sem jogadores...';
+
+        const novoEmbed = montarEmbedFilaPadrao(modo, infoFormato.labelFormato, valor, textoJogadores);
+        await message.edit({ embeds: [novoEmbed] }).catch(() => {});
+
+        if (listaJogadores.length >= maxJogadores) {
+            const jogadoresPartida = [...listaJogadores];
+            global.filasGlobais.set(chaveFila, []);
+
+            const embedVazio = montarEmbedFilaPadrao(modo, infoFormato.labelFormato, valor, 'Sem jogadores...');
+            await message.edit({ embeds: [embedVazio] }).catch(() => {});
+
+            const idsJogadores = jogadoresPartida.map(j => j.id);
+            await criarCanalPrivadoEEnviarConfirmacao(
+                idsJogadores,
+                modo,
+                valor,
+                infoFormato.tipoPartida,
+                infoFormato.selecaoTexto,
+                opcaoEscolhida
+            );
+        }
+        return;
+    }
+
+    if (['btn_entrar_fila', 'btn_sair_fila', 'btn_atualizar_fila', 'btn_reset_fila'].includes(customId)) {
+        if (!Array.isArray(filaMediadores)) return;
+
+        if (customId === 'btn_entrar_fila') {
+            if (!filaMediadores.includes(user.id)) {
+                filaMediadores.push(user.id);
+            }
+        } else if (customId === 'btn_sair_fila') {
+            const idx = filaMediadores.indexOf(user.id);
+            if (idx !== -1) {
+                filaMediadores.splice(idx, 1);
+            }
+        } else if (customId === 'btn_reset_fila') {
+            if (!verificarSeEhDonoOuVice()) {
+                return interaction.followUp({
+                    content: '❌ **Acesso Negado:** Você não possui o cargo adequado (Dono ou Vice-Dono) para resetar a fila de mediadores!',
+                    ephemeral: true
+                }).catch(() => {});
+            }
+
+            filaMediadores.length = 0;
+            await interaction.followUp({
+                content: '🔄 **Fila resetada com sucesso** pelo Dono/Vice-Dono.',
+                ephemeral: true
+            }).catch(() => {});
+        }
+
+        if (typeof atualizarPainelMediadoresPorMensagem === 'function') {
+            await atualizarPainelMediadoresPorMensagem(interaction.message);
+        }
+        return;
+    }
+
+    if (customId === 'btn_testar_pix') {
+        const config = pixConfig[user.id] || Object.values(pixConfig)[0];
+        if (!config || !config.chave) {
+            return interaction.followUp({ content: '❌ Nenhuma chave Pix configurada!', ephemeral: true }).catch(() => {});
+        }
+        return interaction.followUp({ content: `🧪 **Pix OK!** Chave: \`${config.chave}\``, ephemeral: true }).catch(() => {});
+    }
+
+    if (customId === 'fechar_ticket') {
+        await interaction.followUp({ content: '🔒 Fechando canal em instantes...', ephemeral: true }).catch(() => {});
+        setTimeout(async () => {
+            await interaction.channel.delete().catch(() => {});
+        }, 3000);
+        return;
+        }
+}
+
+module.exports = { handleButtonInteraction };
