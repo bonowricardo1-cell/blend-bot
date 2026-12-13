@@ -9,7 +9,13 @@ const path = require('path');
 
 // Importações dos módulos modularizados
 const { limitesFila, filasMistas } = require('./config/queues');
-const { handleButtonInteraction, enviarPainelAcoesMediador } = require('./handlers/buttonHandler');
+const {
+    handleButtonInteraction,
+    enviarPainelAcoesMediador,
+    carregarStats,
+    obterPerfilJogador,
+    montarEmbedPerfil
+} = require('./handlers/buttonHandler');
 const { salvarPixNoGitHub } = require('./utils/github');
 
 const PORT = process.env.PORT || 10000;
@@ -34,6 +40,7 @@ const client = new Client({
 const confirmadosPartida = new Map();
 let filaMediadores = [];
 let pixConfig = {};
+global.statsJogadores = carregarStats();
 
 // Link do GIF do Samurai
 const GIF_SAMURAI_THUMBNAIL = 'https://i.postimg.cc/mrQXnhwx/ezgif-26aec8508db04754.gif?v=2';
@@ -112,7 +119,7 @@ async function puxarProximoMediador(guild, jogadoresPartida, tipoModo, valorApos
         }).join('\n');
 
         const embedConfirmacao = new EmbedBuilder()
-            .setColor('#2b2d31')
+            .setColor('#FF0000')
             .setThumbnail(GIF_SAMURAI_THUMBNAIL)
             .setTitle(`${EMOJI_COROA} SAMURAI E-SPORTS | Confirmação #${numPartida}`)
             .addFields(
@@ -226,7 +233,17 @@ async function atualizarPainelMisto(interaction, chaveFila) {
 client.on('messageCreate', async (message) => {
     if (message.author.bot) return;
 
-    if (message.content.trim().toLowerCase() === '.aux') {
+    const conteudoTrim = message.content.trim();
+    if (conteudoTrim.toLowerCase() === '.p' || conteudoTrim.toLowerCase().startsWith('.p ')) {
+        const usuarioMencionado = message.mentions.users.first() || message.author;
+        const perfil = obterPerfilJogador(global.statsJogadores, usuarioMencionado.id);
+        const embedPerfil = montarEmbedPerfil(usuarioMencionado, perfil);
+
+        await message.channel.send({ embeds: [embedPerfil] }).catch(() => {});
+        return;
+    }
+
+    if (conteudoTrim.toLowerCase() === '.aux') {
         const ehAdm = message.member && (
             message.member.permissions.has(PermissionFlagsBits.Administrator) ||
             message.member.permissions.has(PermissionFlagsBits.ManageGuild) ||
