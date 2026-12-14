@@ -370,11 +370,12 @@ async function handleButtonInteraction(interaction, deps = {}) {
         return { tipoPartida: 'Mobile', selecaoTexto: 'Mobile', labelFormato: `${modoLimpo} Mobile` };
     }
 
+    // Fila normal (1x1, 2x2, 3x3, 4x4, emu, misto) -> miniatura pequena no cantinho
     function montarEmbedFilaPadrao(tituloModo, formatoTexto, valorBase, listaJogadoresTexto = 'Sem jogadores...') {
         const tituloFinal = formatoTexto || `${String(tituloModo).toUpperCase()}`;
         return new EmbedBuilder()
             .setTitle(`${EMOJI_COROA} ${tituloFinal} | HELLFIRE E-SPORTS`)
-            .setImage(GIF_HELLFIRE_IMAGEM)
+            .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: tituloFinal, inline: false },
                 { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valorBase)} (Taxa ADM: ${formatarMoeda(taxaAdmFixa)})`, inline: false },
@@ -978,6 +979,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
         return;
     }
 
+    // Após confirmar -> sem imagem grande para não poluir
     async function enviarPainelProfissionalPartida(canal, tipoPartida, modoTexto, statusJogadoresTexto, valorApostaBase, selecaoTexto) {
         estadoPixCanais.delete(canal.id);
 
@@ -1044,6 +1046,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
         await enviarBlocoLiberarPix(canal, mediadorId, valorApostaBase);
     }
 
+    // Antes de confirmar (ao puxar/abrir a confirmação) -> imagem grande
     async function criarCanalPrivadoEEnviarConfirmacao(jogadoresIds, modoTexto, valorAposta, tipoPartida, selecaoTexto, opcaoEscolhida = 'normal') {
         try {
             const mediadorDesignado = (Array.isArray(filaMediadores) && filaMediadores.length > 0) ? filaMediadores[0] : null;
