@@ -56,7 +56,7 @@ let pixConfig = {};
 global.statsJogadores = carregarStats();
 
 // Link direto (URL) do GIF/card da HELLFIRE E-SPORTS
-const GIF_HELLFIRE_THUMBNAIL = 'https://i.postimg.cc/TY1Gs1xW/VID-20261213-WA0013-ezgif-com-video-to-gif-converter.gif';
+const GIF_HELLFIRE_THUMBNAIL = 'https://i.postimg.cc/BZT9wFRZ/VID-20261213-WA0013-ezgif-com-crop.gif';
 const GIF_SAMURAI_THUMBNAIL = GIF_HELLFIRE_THUMBNAIL;
 
 // Emojis personalizados padronizados
