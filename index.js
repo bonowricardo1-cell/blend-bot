@@ -133,6 +133,7 @@ async function puxarProximoMediador(guild, jogadoresPartida, tipoModo, valorApos
             return `🔴 <@${id}>`;
         }).join('\n');
 
+        // Antes de confirmar -> imagem grande
         const embedConfirmacao = new EmbedBuilder()
             .setColor('#FF0000')
             .setImage(GIF_HELLFIRE_IMAGEM)
@@ -169,6 +170,7 @@ async function atualizarPainelMediadoresPorMensagem(message) {
         statusTexto = filaMediadores.map((id, index) => `${index + 1}º - <@${id}>`).join('\n');
     }
 
+    // Fila de mediadores -> imagem grande
     const embedAtualizado = new EmbedBuilder()
         .setColor('#FF0000')
         .setImage(GIF_HELLFIRE_IMAGEM)
@@ -224,9 +226,10 @@ async function atualizarPainelMisto(interaction, chaveFila) {
             listaTexto = fila.emus.map((id, index) => `🔴 <@${id}> | ${index + 1}º Emu`).join('\n');
         }
 
+        // Fila normal (misto) -> miniatura pequena no cantinho
         const embedAtualizada = new EmbedBuilder()
             .setTitle(`${EMOJI_COROA} ${fila.formato} | HELLFIRE E-SPORTS`)
-            .setImage(GIF_HELLFIRE_IMAGEM)
+            .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: fila.formato, inline: false },
                 { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(fila.valor)} (Taxa ADM: ${formatarMoeda(taxaAdm)})`, inline: false },
@@ -352,9 +355,10 @@ client.on('messageCreate', async (message) => {
             nomeFormato = `${tipoModo.toUpperCase()} Misto`;
         }
 
+        // Fila normal -> miniatura pequena no cantinho
         const embed = new EmbedBuilder()
             .setTitle(`${EMOJI_COROA} ${nomeFormato} | HELLFIRE E-SPORTS`)
-            .setImage(GIF_HELLFIRE_IMAGEM)
+            .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: nomeFormato, inline: false },
                 { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valor)} (Taxa ADM: ${formatarMoeda(taxaAdm)})`, inline: false },
@@ -395,9 +399,10 @@ client.on('messageCreate', async (message) => {
         configuracao.valor = isNaN(valorArg) ? 5.00 : valorArg;
         const taxaAdm = 0.05;
 
+        // Fila normal (misto) -> miniatura pequena no cantinho
         const embedPainel = new EmbedBuilder()
             .setTitle(`${EMOJI_COROA} ${configuracao.formato} | HELLFIRE E-SPORTS`)
-            .setImage(GIF_HELLFIRE_IMAGEM)
+            .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: configuracao.formato, inline: false },
                 { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(configuracao.valor)} (Taxa ADM: ${formatarMoeda(taxaAdm)})`, inline: false },
@@ -413,6 +418,7 @@ client.on('messageCreate', async (message) => {
     }
 
     if (message.content.toLowerCase() === '!mediador') {
+        // Fila de mediadores -> imagem grande
         const embed = new EmbedBuilder()
             .setTitle('🔥 HELLFIRE E-SPORTS | FILA DE MEDIADORES')
             .setImage(GIF_HELLFIRE_IMAGEM)
