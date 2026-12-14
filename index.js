@@ -541,6 +541,3 @@ client.on('interactionCreate', async (interaction) => {
 });
 
 client.login(process.env.DISCORD_TOKEN);
-```[cite: 7]
-
-<FollowUp label="Quer que eu ajuste mais algum arquivo ou config das filas da HELLFIRE E-SPORTS?" query="Quero ajustar mais algum arquivo ou config das filas da HELLFIRE E-SPORTS agora."/>
