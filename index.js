@@ -23,6 +23,7 @@ const { limitesFila, filasMistas } = require('./config/queues');
 const {
     handleButtonInteraction,
     enviarPainelAcoesMediador,
+    processarComandosSala,
     processarMensagemPagamentoPG,
     carregarStats,
     obterPerfilJogador,
@@ -243,6 +244,14 @@ async function atualizarPainelMisto(interaction, chaveFila) {
 // ==========================================
 client.on('messageCreate', async (message) => {
     if (message.author.bot) return;
+
+    if (typeof processarComandosSala === 'function') {
+        const foiSala = await processarComandosSala(message, {
+            confirmadosPartida,
+            filaMediadores
+        });
+        if (foiSala) return;
+    }
 
     if (typeof processarMensagemPagamentoPG === 'function') {
         const foiPg = await processarMensagemPagamentoPG(message, {
@@ -531,3 +540,4 @@ client.on('interactionCreate', async (interaction) => {
 });
 
 client.login(process.env.DISCORD_TOKEN);
+```[cite: 8]
