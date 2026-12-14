@@ -16,7 +16,7 @@ const fs = require('fs');
 const path = require('path');
 
 // Cole aqui o link direto (URL) do GIF/card da HELLFIRE E-SPORTS (VID-20261213-WA0013.mp4 / GIF pronto)
-const GIF_HELLFIRE_THUMBNAIL = 'https://i.postimg.cc/mrQXnhwx/ezgif-26aec8508db04754.gif?v=2';
+const GIF_HELLFIRE_THUMBNAIL = 'https://i.postimg.cc/TY1Gs1xW/VID-20261213-WA0013-ezgif-com-video-to-gif-converter.gif';
 const GIF_SAMURAI_THUMBNAIL = GIF_HELLFIRE_THUMBNAIL;
 
 const EMOJI_COROA = '<a:jogadores:1545612976877346826>';
