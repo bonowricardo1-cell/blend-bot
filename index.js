@@ -55,9 +55,10 @@ let filaMediadores = [];
 let pixConfig = {};
 global.statsJogadores = carregarStats();
 
-// Link direto (URL) do GIF/card da HELLFIRE E-SPORTS
-const GIF_HELLFIRE_THUMBNAIL = 'https://i.postimg.cc/BZT9wFRZ/VID-20261213-WA0013-ezgif-com-crop.gif';
-const GIF_SAMURAI_THUMBNAIL = GIF_HELLFIRE_THUMBNAIL;
+// Link direto (URL) do GIF/card da HELLFIRE E-SPORTS (formato wide para exibição grande no embed)
+const GIF_HELLFIRE_IMAGEM = 'https://i.postimg.cc/d0DmLgzb/video-editado-5s-60fps-wide-ezgif-com-video-to-gif-converter.gif';
+const GIF_HELLFIRE_THUMBNAIL = GIF_HELLFIRE_IMAGEM;
+const GIF_SAMURAI_THUMBNAIL = GIF_HELLFIRE_IMAGEM;
 
 // Emojis personalizados padronizados
 const EMOJI_COROA = '<a:jogadores:1545612976877346826>';
@@ -134,7 +135,7 @@ async function puxarProximoMediador(guild, jogadoresPartida, tipoModo, valorApos
 
         const embedConfirmacao = new EmbedBuilder()
             .setColor('#FF0000')
-            .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
+            .setImage(GIF_HELLFIRE_IMAGEM)
             .setTitle(`${EMOJI_COROA} HELLFIRE E-SPORTS | Confirmação #${numPartida}`)
             .addFields(
                 { name: `${EMOJI_FORMATO} Modo:`, value: `${tipoModo.toUpperCase()}`, inline: false },
@@ -170,7 +171,7 @@ async function atualizarPainelMediadoresPorMensagem(message) {
 
     const embedAtualizado = new EmbedBuilder()
         .setColor('#FF0000')
-        .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
+        .setImage(GIF_HELLFIRE_IMAGEM)
         .setTitle('🔥 HELLFIRE E-SPORTS | FILA DE MEDIADORES')
         .setDescription('Clique em **Entrar na Fila** para assumir uma partida ou em **Sair da Fila** caso precise sair.')
         .addFields({ name: 'Status da Fila', value: statusTexto, inline: false })
@@ -225,7 +226,7 @@ async function atualizarPainelMisto(interaction, chaveFila) {
 
         const embedAtualizada = new EmbedBuilder()
             .setTitle(`${EMOJI_COROA} ${fila.formato} | HELLFIRE E-SPORTS`)
-            .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
+            .setImage(GIF_HELLFIRE_IMAGEM)
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: fila.formato, inline: false },
                 { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(fila.valor)} (Taxa ADM: ${formatarMoeda(taxaAdm)})`, inline: false },
@@ -307,7 +308,7 @@ client.on('messageCreate', async (message) => {
 
         const embedTicket = new EmbedBuilder()
             .setTitle(`${EMOJI_COROA} HELLFIRE E-SPORTS | Central de Atendimento 🎫`)
-            .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
+            .setImage(GIF_HELLFIRE_IMAGEM)
             .setDescription('📂 Seja bem-vindo(a) ao sistema de atendimento! Aqui você pode abrir um ticket de forma rápida e organizada.\n\n👇 **Selecione uma das opções no menu abaixo para iniciar seu atendimento e aguarde que nossa equipe irá te responder o mais breve possível.**')
             .setColor('#0099ff');
 
@@ -353,7 +354,7 @@ client.on('messageCreate', async (message) => {
 
         const embed = new EmbedBuilder()
             .setTitle(`${EMOJI_COROA} ${nomeFormato} | HELLFIRE E-SPORTS`)
-            .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
+            .setImage(GIF_HELLFIRE_IMAGEM)
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: nomeFormato, inline: false },
                 { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valor)} (Taxa ADM: ${formatarMoeda(taxaAdm)})`, inline: false },
@@ -396,7 +397,7 @@ client.on('messageCreate', async (message) => {
 
         const embedPainel = new EmbedBuilder()
             .setTitle(`${EMOJI_COROA} ${configuracao.formato} | HELLFIRE E-SPORTS`)
-            .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
+            .setImage(GIF_HELLFIRE_IMAGEM)
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: configuracao.formato, inline: false },
                 { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(configuracao.valor)} (Taxa ADM: ${formatarMoeda(taxaAdm)})`, inline: false },
@@ -414,7 +415,7 @@ client.on('messageCreate', async (message) => {
     if (message.content.toLowerCase() === '!mediador') {
         const embed = new EmbedBuilder()
             .setTitle('🔥 HELLFIRE E-SPORTS | FILA DE MEDIADORES')
-            .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
+            .setImage(GIF_HELLFIRE_IMAGEM)
             .setDescription('Clique em **Entrar na Fila** para assumir uma partida ou em **Sair da Fila** caso precise sair.')
             .addFields({ name: 'Status da Fila', value: 'Nenhum mediador na fila no momento.', inline: false })
             .setColor('#FF0000');
@@ -434,7 +435,7 @@ client.on('messageCreate', async (message) => {
     if (message.content.toLowerCase() === '!pix') {
         const embed = new EmbedBuilder()
             .setTitle('⚡ Configuração de Pix & Mediação')
-            .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
+            .setImage(GIF_HELLFIRE_IMAGEM)
             .setDescription('Clique no botão abaixo para configurar sua **Chave Pix**, **Nome do Titular** e **Mensagem de Pré-Pagamento**.')
             .setColor('#FF0000');
 
@@ -488,7 +489,7 @@ client.on('interactionCreate', async (interaction) => {
 
             const embedTicketAberto = new EmbedBuilder()
                 .setTitle(`${EMOJI_COROA} Atendimento | ${opcaoEscolhida.toUpperCase()}`)
-                .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
+                .setImage(GIF_HELLFIRE_IMAGEM)
                 .setDescription(`Olá <@${user.id}>, seu canal de atendimento foi aberto com sucesso!\nA equipe de suporte e a administração já foram notificadas.\n\nClique no botão abaixo quando quiser encerrar e fechar este atendimento.`)
                 .setColor('#0099ff');
 
