@@ -15,11 +15,14 @@ const {
 const fs = require('fs');
 const path = require('path');
 
-const GIF_SAMURAI_THUMBNAIL = 'https://i.postimg.cc/mrQXnhwx/ezgif-26aec8508db04754.gif?v=2';
+// Cole aqui o link direto (URL) do GIF/card da HELLFIRE E-SPORTS (VID-20261213-WA0013.mp4 / GIF pronto)
+const GIF_HELLFIRE_THUMBNAIL = 'https://i.postimg.cc/mrQXnhwx/ezgif-26aec8508db04754.gif?v=2';
+const GIF_SAMURAI_THUMBNAIL = GIF_HELLFIRE_THUMBNAIL;
+
 const EMOJI_COROA = '<a:jogadores:1545612976877346826>';
 const EMOJI_FORMATO = '<a:formato:1545612907763728424>';
 const EMOJI_MOEDAS = '<a:moedas:1545612654746411048>';
-const COR_SAMURAI_VERMELHO = '#FF0000';
+const COR_HELLFIRE_VERMELHO = '#FF0000';
 
 const statsFile = path.join(__dirname, '..', 'config', 'statsJogadores.json');
 const estadoPixCanais = new Map();
@@ -70,7 +73,7 @@ function montarEmbedPerfil(targetUser, perfil) {
     const nomeExibicao = targetUser.globalName || targetUser.username;
 
     return new EmbedBuilder()
-        .setColor(COR_SAMURAI_VERMELHO)
+        .setColor(COR_HELLFIRE_VERMELHO)
         .setThumbnail(targetUser.displayAvatarURL({ extension: 'png', size: 256 }))
         .setTitle(`Perfil de ${nomeExibicao}`)
         .addFields(
@@ -88,7 +91,7 @@ function montarEmbedPerfil(targetUser, perfil) {
                 inline: false
             }
         )
-        .setFooter({ text: 'SAMURAI E-SPORTS • Histórico de Apostas' });
+        .setFooter({ text: 'HELLFIRE E-SPORTS • Histórico de Apostas' });
 }
 
 function normalizarNomePix(texto) {
@@ -102,7 +105,7 @@ function normalizarNomePix(texto) {
 }
 
 function gerarUrlQrCodePadrao() {
-    const dadoQr = encodeURIComponent('SAMURAI-ESPORTS-PIX-EXEMPLO');
+    const dadoQr = encodeURIComponent('HELLFIRE-ESPORTS-PIX-EXEMPLO');
     return `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${dadoQr}&color=000000&bgcolor=ffffff&margin=2&ecc=M`;
 }
 
@@ -139,8 +142,8 @@ async function enviarPainelAcoesMediador(canal, userId) {
     );
 
     const embedPainel = new EmbedBuilder()
-        .setColor(COR_SAMURAI_VERMELHO)
-        .setTitle('⚔️ SAMURAI E-SPORTS | PAINEL DO MEDIADOR')
+        .setColor(COR_HELLFIRE_VERMELHO)
+        .setTitle('🔥 HELLFIRE E-SPORTS | PAINEL DO MEDIADOR')
         .setDescription(
             `🛡️ **Mediador:** <@${userId}>\n` +
             `━━━━━━━━━━━━━━━━━━━━\n` +
@@ -148,7 +151,7 @@ async function enviarPainelAcoesMediador(canal, userId) {
             `🔁 **Revancha:** Limpa a sala no mesmo canal para liberar Pix\n` +
             `🗑️ **Finalizar Aposta:** Encerra a aposta e fecha o canal`
         )
-        .setFooter({ text: 'SAMURAI E-SPORTS • Digite .aux no chat sempre que precisar' });
+        .setFooter({ text: 'HELLFIRE E-SPORTS • Digite .aux no chat sempre que precisar' });
 
     await canal.send({
         content: `<@${userId}>`,
@@ -205,14 +208,14 @@ async function processarComandosSala(message, deps = {}) {
             : 'Iniciar sala direto (DECOLAR)';
 
     const embedComando = new EmbedBuilder()
-        .setColor(COR_SAMURAI_VERMELHO)
+        .setColor(COR_HELLFIRE_VERMELHO)
         .setTitle(`🎮 COMANDO DE SALA: ${comando.toUpperCase()}`)
         .setDescription(
             `• **Solicitado por:** <@${message.author.id}>\n` +
             `• **Ação:** ${descModo}\n` +
-            `• **Termux / ADB:** \`sleep 3 && python sala.py ${comando}\``
+            `• **Controle:** \`${comando}\``
         )
-        .setFooter({ text: 'SAMURAI E-SPORTS • Controle de Sala' });
+        .setFooter({ text: 'HELLFIRE E-SPORTS • Controle de Sala' });
 
     await message.reply({ embeds: [embedComando] }).catch(() => {});
     return true;
@@ -250,7 +253,7 @@ async function processarMensagemPagamentoPG(message, deps = {}) {
     }
 
     const configPix = (mediadorId && pixConfig[mediadorId]) || Object.values(pixConfig)[0] || {};
-    const nomeRecebedorRaw = (configPix.nome && configPix.nome.trim()) ? configPix.nome.trim() : 'JOSE MARTINS';
+    const nomeRecebedorRaw = (configPix.nome && configPix.nome.trim()) ? configPix.nome.trim() : 'HELLFIRE E-SPORTS';
 
     const nomeDigitadoNorm = normalizarNomePix(nomeDigitadoRaw);
     const canalEstado = estadoPixCanais.get(message.channel.id) || { jogadores: {} };
@@ -272,14 +275,14 @@ async function processarMensagemPagamentoPG(message, deps = {}) {
         estadoPixCanais.set(message.channel.id, canalEstado);
 
         const embedIncompleto = new EmbedBuilder()
-            .setColor(COR_SAMURAI_VERMELHO)
+            .setColor(COR_HELLFIRE_VERMELHO)
             .setTitle('❌ FORMATO INCOMPLETO | INFORME O NOME')
             .setDescription(
                 `Jogador: <@${message.author.id}>\n` +
                 `Enviado: \`${conteudo}\`\n` +
                 `Use o formato: **PG NOME** (ex.: \`PG DIOGO SILVA\` ou \`PG ${nomeRecebedorRaw.toUpperCase()}\`)`
             )
-            .setFooter({ text: 'SAMURAI E-SPORTS • Conferência de Pix' });
+            .setFooter({ text: 'HELLFIRE E-SPORTS • Conferência de Pix' });
 
         await message.reply({
             content: mediadorId ? `<@${mediadorId}>` : null,
@@ -302,7 +305,7 @@ async function processarMensagemPagamentoPG(message, deps = {}) {
         : '';
 
     const embedAguardando = new EmbedBuilder()
-        .setColor(COR_SAMURAI_VERMELHO)
+        .setColor(COR_HELLFIRE_VERMELHO)
         .setTitle('⏳ AGUARDANDO CONFIRMAÇÃO DO PIX')
         .setDescription(
             `Pagador (Discord): <@${message.author.id}>\n` +
@@ -369,8 +372,8 @@ async function handleButtonInteraction(interaction, deps = {}) {
     function montarEmbedFilaPadrao(tituloModo, formatoTexto, valorBase, listaJogadoresTexto = 'Sem jogadores...') {
         const tituloFinal = formatoTexto || `${String(tituloModo).toUpperCase()}`;
         return new EmbedBuilder()
-            .setTitle(`${EMOJI_COROA} ${tituloFinal} | SAMURAI E-SPORTS`)
-            .setThumbnail(GIF_SAMURAI_THUMBNAIL)
+            .setTitle(`${EMOJI_COROA} ${tituloFinal} | HELLFIRE E-SPORTS`)
+            .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: tituloFinal, inline: false },
                 { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valorBase)} (Taxa ADM: ${formatarMoeda(taxaAdmFixa)})`, inline: false },
@@ -421,7 +424,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
     function obterConfigPixMediador(mediadorId) {
         if (mediadorId && pixConfig[mediadorId]) return pixConfig[mediadorId];
         const primeiraConfig = Object.values(pixConfig)[0];
-        return primeiraConfig || { chave: 'Não configurada', nome: 'SAMURAI E-SPORTS', mensagem: '' };
+        return primeiraConfig || { chave: 'Não configurada', nome: 'HELLFIRE E-SPORTS', mensagem: '' };
     }
 
     async function obterJogadoresDaPartida() {
@@ -512,8 +515,8 @@ async function handleButtonInteraction(interaction, deps = {}) {
         );
 
         const embedMenu = new EmbedBuilder()
-            .setColor(COR_SAMURAI_VERMELHO)
-            .setTitle('🎮 MENU DA APOSTA | SAMURAI E-SPORTS')
+            .setColor(COR_HELLFIRE_VERMELHO)
+            .setTitle('🎮 MENU DA APOSTA | HELLFIRE E-SPORTS')
             .setDescription(
                 '• **Definir Vencedor:** Atualiza o histórico (+1 vitória, +1 consecutiva e **+1 Coin**) e dá +1 derrota ao adversário.\n' +
                 '• **W.O:** Registra vitória por W.O sem adicionar coin.'
@@ -636,13 +639,13 @@ async function handleButtonInteraction(interaction, deps = {}) {
         const novoNomeCanal = `pagar-${valorFormatadoNome}`;
 
         const embedSala = new EmbedBuilder()
-            .setColor(COR_SAMURAI_VERMELHO)
-            .setTitle('🏠 SALA FORNECIDA | SAMURAI E-SPORTS')
+            .setColor(COR_HELLFIRE_VERMELHO)
+            .setTitle('🏠 SALA FORNECIDA | HELLFIRE E-SPORTS')
             .addFields(
                 { name: '🆔 ID da Sala', value: `\`${idSala}\``, inline: true },
                 { name: '🔑 Senha da Sala', value: `\`${senhaSala}\``, inline: true }
             )
-            .setFooter({ text: `Mediador: ${user.username} • SAMURAI E-SPORTS` });
+            .setFooter({ text: `Mediador: ${user.username} • HELLFIRE E-SPORTS` });
 
         if (canalAtual) {
             await canalAtual.send({ embeds: [embedSala] }).catch(() => {});
@@ -769,15 +772,15 @@ async function handleButtonInteraction(interaction, deps = {}) {
         estadoPixCanais.set(interaction.channelId, canalEstado);
 
         const embedConfirmado = new EmbedBuilder()
-            .setColor(COR_SAMURAI_VERMELHO)
-            .setTitle('✅ PIX CONFIRMADO | SAMURAI E-SPORTS')
+            .setColor(COR_HELLFIRE_VERMELHO)
+            .setTitle('✅ PIX CONFIRMADO | HELLFIRE E-SPORTS')
             .setDescription(
                 `Pagador: <@${jogadorPaganteId}>\n` +
                 (reg.nomeInformado ? `Informado: **PG ${String(reg.nomeInformado).toUpperCase()}**\n` : '') +
                 `Confirmado por: <@${user.id}>\n` +
                 `Status: **Pix confirmado pelo mediador**`
             )
-            .setFooter({ text: 'SAMURAI E-SPORTS • Pagamento validado' });
+            .setFooter({ text: 'HELLFIRE E-SPORTS • Pagamento validado' });
 
         await message.edit({
             embeds: [embedConfirmado],
@@ -850,8 +853,8 @@ async function handleButtonInteraction(interaction, deps = {}) {
         salvarStats(global.statsJogadores);
 
         const embedVitoria = new EmbedBuilder()
-            .setColor(COR_SAMURAI_VERMELHO)
-            .setTitle('🏆 VENCEDOR DEFINIDO | SAMURAI E-SPORTS')
+            .setColor(COR_HELLFIRE_VERMELHO)
+            .setTitle('🏆 VENCEDOR DEFINIDO | HELLFIRE E-SPORTS')
             .setDescription(
                 `• **Vencedor:** <@${vencedorId}>\n` +
                 `• **Premiação:** **+1 Coin** *(Total: **${perfilVencedor.coins}**)*\n` +
@@ -897,8 +900,8 @@ async function handleButtonInteraction(interaction, deps = {}) {
         salvarStats(global.statsJogadores);
 
         const embedWo = new EmbedBuilder()
-            .setColor(COR_SAMURAI_VERMELHO)
-            .setTitle('⚡ VITÓRIA POR W.O | SAMURAI E-SPORTS')
+            .setColor(COR_HELLFIRE_VERMELHO)
+            .setTitle('⚡ VITÓRIA POR W.O | HELLFIRE E-SPORTS')
             .setDescription(
                 `• **Vencedor por W.O:** <@${vencedorId}>\n` +
                 `• **Coins:** **Sem coin** nesta modalidade\n` +
@@ -950,8 +953,8 @@ async function handleButtonInteraction(interaction, deps = {}) {
         }
 
         const embedRevancha = new EmbedBuilder()
-            .setTitle(`🔁 REVANCHE • ${tipoPartida} | SAMURAI E-SPORTS`)
-            .setColor(COR_SAMURAI_VERMELHO)
+            .setTitle(`🔁 REVANCHE • ${tipoPartida} | HELLFIRE E-SPORTS`)
+            .setColor(COR_HELLFIRE_VERMELHO)
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: `Free Fire • ${tipoPartida} • ${modoTexto}`, inline: false },
                 { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valorApostaBase)} (+ ${formatarMoeda(taxaAdmFixa)} Taxa ADM) = **${formatarMoeda(valorTotalPartida)}**`, inline: false },
@@ -1014,8 +1017,8 @@ async function handleButtonInteraction(interaction, deps = {}) {
         const valorTotalPartida = Number((parseFloat(valorApostaBase) + taxaAdmFixa).toFixed(2));
 
         const embedOficial = new EmbedBuilder()
-            .setTitle(`${EMOJI_COROA} ${tipoPartida} | SAMURAI E-SPORTS`)
-            .setColor(COR_SAMURAI_VERMELHO)
+            .setTitle(`${EMOJI_COROA} ${tipoPartida} | HELLFIRE E-SPORTS`)
+            .setColor(COR_HELLFIRE_VERMELHO)
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: 'Free Fire', inline: false },
                 { name: `${EMOJI_FORMATO} Tipo`, value: tipoPartida, inline: false },
@@ -1078,9 +1081,9 @@ async function handleButtonInteraction(interaction, deps = {}) {
             const statusJogadores = jogadoresIds.map(id => `🔴 <@${id}>`).join('\n');
 
             const embedConfirmacao = new EmbedBuilder()
-                .setColor(COR_SAMURAI_VERMELHO)
-                .setTitle(`${EMOJI_COROA} SAMURAI E-SPORTS | Confirmação de Partida 🎮`)
-                .setThumbnail(GIF_SAMURAI_THUMBNAIL)
+                .setColor(COR_HELLFIRE_VERMELHO)
+                .setTitle(`${EMOJI_COROA} HELLFIRE E-SPORTS | Confirmação de Partida 🎮`)
+                .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
                 .setDescription(`${EMOJI_FORMATO} Modo: ${modoTexto} (${tipoPartida}) - ${opcaoEscolhida}\n${EMOJI_MOEDAS} Preço: ${formatarMoeda(valorAposta)} (Taxa ADM: ${formatarMoeda(taxaAdmFixa)}) | Total: **${formatarMoeda(valorTotalPartida)}**`)
                 .addFields(
                     { name: `${EMOJI_COROA} Jogadores`, value: statusJogadores, inline: false },
@@ -1190,7 +1193,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
             : 'Após pagar, envie **PG NOME E SOBRENOME** ou o print do comprovante.';
 
         const embedPix = new EmbedBuilder()
-            .setColor(COR_SAMURAI_VERMELHO)
+            .setColor(COR_HELLFIRE_VERMELHO)
             .setTitle(`${EMOJI_MOEDAS} PAGAMENTO VIA PIX`)
             .setDescription(
                 `${configPix.nome}\n` +
@@ -1475,3 +1478,6 @@ module.exports = {
     obterPerfilJogador,
     montarEmbedPerfil
 };
+```[cite: 8]
+
+Pode colar o link direto da mídia da Hellfire em `GIF_HELLFIRE_THUMBNAIL` (se já tiver hospedado) e mandar o `index.js` quando quiser que eu já ajuste ele também para **HELLFIRE E-SPORTS**.
