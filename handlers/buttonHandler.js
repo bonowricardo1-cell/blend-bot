@@ -157,6 +157,67 @@ async function enviarPainelAcoesMediador(canal, userId) {
     });
 }
 
+async function processarComandosSala(message, deps = {}) {
+    const {
+        filaMediadores = [],
+        confirmadosPartida = new Map(),
+        onComandoSala = null
+    } = deps;
+
+    if (!message || message.author.bot || !message.guild || !message.channel) return false;
+
+    const match = message.content.trim().match(/^\.?(cs2|cs|go)\b/i);
+    if (!match) return false;
+
+    const comando = match[1].toLowerCase();
+    const member = message.member;
+
+    const ehMediadorOuAdmin = Boolean(
+        member && (
+            member.permissions.has(PermissionFlagsBits.Administrator) ||
+            member.permissions.has(PermissionFlagsBits.ManageGuild) ||
+            (Array.isArray(filaMediadores) && filaMediadores.includes(message.author.id))
+        )
+    );
+
+    if (!ehMediadorOuAdmin) {
+        await message.reply({
+            content: `❌ Apenas mediadores ou administradores podem usar \`${comando}\` / \`.${comando}\`.`
+        }).catch(() => {});
+        return true;
+    }
+
+    const dadosCanal = confirmadosPartida.get(message.channel.id) || {};
+    confirmadosPartida.set(message.channel.id, {
+        ...dadosCanal,
+        ultimoComandoSala: comando,
+        atualizadoEm: Date.now()
+    });
+
+    if (typeof onComandoSala === 'function') {
+        await onComandoSala({ comando, message, dadosCanal });
+    }
+
+    const descModo = comando === 'cs'
+        ? 'Configuração CS (Limite SIM) + iniciar sala'
+        : comando === 'cs2'
+            ? 'Configuração CS2 (Limite NÃO) + iniciar sala'
+            : 'Iniciar sala direto (DECOLAR)';
+
+    const embedComando = new EmbedBuilder()
+        .setColor(COR_SAMURAI_VERMELHO)
+        .setTitle(`🎮 COMANDO DE SALA: ${comando.toUpperCase()}`)
+        .setDescription(
+            `• **Solicitado por:** <@${message.author.id}>\n` +
+            `• **Ação:** ${descModo}\n` +
+            `• **Termux / ADB:** \`sleep 3 && python sala.py ${comando}\``
+        )
+        .setFooter({ text: 'SAMURAI E-SPORTS • Controle de Sala' });
+
+    await message.reply({ embeds: [embedComando] }).catch(() => {});
+    return true;
+}
+
 async function processarMensagemPagamentoPG(message, deps = {}) {
     const {
         confirmadosPartida = new Map(),
@@ -516,7 +577,6 @@ async function handleButtonInteraction(interaction, deps = {}) {
         });
     }
 
-    // Abre modal de ID e Senha ao clicar em "Fornecer sala" (antes de qualquer deferUpdate)
     if (interaction.isButton() && customId === 'btn_fornecer_sala') {
         const temPermissao = await verificarPermissaoMediadorOuAdmin();
         if (!temPermissao) {
@@ -552,7 +612,6 @@ async function handleButtonInteraction(interaction, deps = {}) {
         return interaction.showModal(modalSala);
     }
 
-    // Envia a sala no canal e muda o nome do canal para pagar-<valor>
     if (interaction.isModalSubmit() && customId === 'modal_fornecer_sala') {
         await interaction.deferReply({ ephemeral: true }).catch(() => {});
 
@@ -641,7 +700,6 @@ async function handleButtonInteraction(interaction, deps = {}) {
         return interaction.showModal(modal);
     }
 
-    // Botão verde "Copiar Chave Pix" -> responde apenas para quem clicou
     if (customId.startsWith('btn_copiar_pix')) {
         const partesCopia = customId.split('|');
         const mediadorAlvoId = partesCopia[1] || '';
@@ -932,7 +990,6 @@ async function handleButtonInteraction(interaction, deps = {}) {
             filaMediadores.push(mediadorId);
         }
 
-        // Garante que o ADM designado tenha acesso total ao canal da sala
         try {
             await canal.permissionOverwrites.edit(mediadorId, {
                 ViewChannel: true,
@@ -980,7 +1037,6 @@ async function handleButtonInteraction(interaction, deps = {}) {
             components: [rowBotoesSala, criarMenuAuxiliarPartida()]
         });
 
-        // Aguarda o mediador liberar o Pix para evitar vários pagamentos embolados no banco
         await enviarBlocoLiberarPix(canal, mediadorId, valorApostaBase);
     }
 
@@ -1412,6 +1468,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
 module.exports = {
     handleButtonInteraction,
     enviarPainelAcoesMediador,
+    processarComandosSala,
     processarMensagemPagamentoPG,
     carregarStats,
     salvarStats,
