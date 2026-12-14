@@ -1478,6 +1478,3 @@ module.exports = {
     obterPerfilJogador,
     montarEmbedPerfil
 };
-```[cite: 8]
-
-Pode colar o link direto da mídia da Hellfire em `GIF_HELLFIRE_THUMBNAIL` (se já tiver hospedado) e mandar o `index.js` quando quiser que eu já ajuste ele também para **HELLFIRE E-SPORTS**.
