@@ -24,6 +24,7 @@ const EMOJI_COROA = '<a:jogadores:1545612976877346826>';
 const EMOJI_FORMATO = '<a:formato:1545612907763728424>';
 const EMOJI_MOEDAS = '<a:moedas:1545612654746411048>';
 const COR_HELLFIRE_VERMELHO = '#FF0000';
+const TAXA_ADM_FIXA = 0.05;
 
 const statsFile = path.join(__dirname, '..', 'config', 'statsJogadores.json');
 const estadoPixCanais = new Map();
@@ -334,7 +335,7 @@ async function processarMensagemPagamentoPG(message, deps = {}) {
 
     const valorBase = dadosCanal.valorAposta ? parseFloat(dadosCanal.valorAposta) : null;
     const valorTotalTexto = (!isNaN(valorBase) && valorBase > 0)
-        ? `\nValor da partida (+ R$ 0,05 taxa): **${formatarMoeda(Number((valorBase + 0.05).toFixed(2)))}**`
+        ? `\nValor da partida (+ R$ 0,05 taxa): **${formatarMoeda(Number((valorBase + TAXA_ADM_FIXA).toFixed(2)))}**`
         : '';
 
     const embedAguardando = new EmbedBuilder()
@@ -373,7 +374,6 @@ async function handleButtonInteraction(interaction, deps = {}) {
         pixConfig = {},
         salvarPix = async () => {},
         formatarMoeda = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
-        puxarProximoMediador,
         atualizarPainelMediadoresPorMensagem,
         atualizarPainelMisto,
         limitesFila = {},
@@ -386,8 +386,6 @@ async function handleButtonInteraction(interaction, deps = {}) {
     if (!global.statsJogadores) {
         global.statsJogadores = carregarStats();
     }
-
-    const taxaAdmFixa = 0.05;
 
     function detectarFormatoCanal(tipoModo, canal) {
         const modoLimpo = String(tipoModo || '').toUpperCase();
@@ -402,7 +400,6 @@ async function handleButtonInteraction(interaction, deps = {}) {
         return { tipoPartida: 'Mobile', selecaoTexto: 'Mobile', labelFormato: `${modoLimpo} Mobile` };
     }
 
-    // Fila normal (1x1, 2x2, 3x3, 4x4, emu, misto) -> miniatura pequena no cantinho
     function montarEmbedFilaPadrao(tituloModo, formatoTexto, valorBase, listaJogadoresTexto = 'Sem jogadores...') {
         const tituloFinal = formatoTexto || `${String(tituloModo).toUpperCase()}`;
         return new EmbedBuilder()
@@ -410,7 +407,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
             .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: tituloFinal, inline: false },
-                { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valorBase)} (Taxa ADM: ${formatarMoeda(taxaAdmFixa)})`, inline: false },
+                { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valorBase)} (Taxa ADM: ${formatarMoeda(TAXA_ADM_FIXA)})`, inline: false },
                 { name: `${EMOJI_COROA} Jogadores`, value: listaJogadoresTexto, inline: false }
             )
             .setColor('#0099ff');
@@ -614,6 +611,52 @@ async function handleButtonInteraction(interaction, deps = {}) {
         });
     }
 
+    async function executarRevancha() {
+        estadoPixCanais.delete(interaction.channelId);
+
+        const mediadorId = await obterMediadorDaPartida();
+        const valorApostaBase = await obterValorBasePartida();
+        const jogadoresIds = await obterJogadoresDaPartida();
+        const statusJogadoresTexto = jogadoresIds.length > 0
+            ? jogadoresIds.map(id => `<@${id}>`).join(' vs ')
+            : 'Jogadores';
+
+        const dadosCanal = confirmadosPartida.get(interaction.channelId) || {};
+        const tipoPartida = dadosCanal.tipoPartida || 'Mobile';
+        const modoTexto = dadosCanal.modoTexto || '1x1';
+        const valorTotalPartida = Number((valorApostaBase + TAXA_ADM_FIXA).toFixed(2));
+
+        try {
+            const mensagens = await interaction.channel.messages.fetch({ limit: 30 });
+            await interaction.channel.bulkDelete(mensagens, true).catch(() => {});
+        } catch (err) {
+            console.error('Erro ao limpar canal na revancha:', err);
+        }
+
+        const embedRevancha = new EmbedBuilder()
+            .setTitle(`🔁 REVANCHE • ${tipoPartida} | HELLFIRE E-SPORTS`)
+            .setColor(COR_HELLFIRE_VERMELHO)
+            .addFields(
+                { name: `${EMOJI_FORMATO} Formato`, value: `Free Fire • ${tipoPartida} • ${modoTexto}`, inline: false },
+                { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valorApostaBase)} (+ ${formatarMoeda(TAXA_ADM_FIXA)} Taxa ADM) = **${formatarMoeda(valorTotalPartida)}**`, inline: false },
+                { name: `${EMOJI_COROA} Jogadores`, value: statusJogadoresTexto, inline: false },
+                { name: '🛡️ Mediador', value: `<@${mediadorId}>`, inline: false }
+            );
+
+        const rowBotoesRevancha = new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId('btn_painel_mediador').setLabel('Painel do mediador').setStyle(ButtonStyle.Primary).setEmoji('🔧'),
+            new ButtonBuilder().setCustomId('btn_fornecer_sala').setLabel('Fornecer sala').setStyle(ButtonStyle.Secondary)
+        );
+
+        await interaction.channel.send({
+            content: `🛡️ <@${mediadorId}> | ${statusJogadoresTexto}`,
+            embeds: [embedRevancha],
+            components: [rowBotoesRevancha, criarMenuAuxiliarPartida()]
+        }).catch(() => {});
+
+        await enviarBlocoLiberarPix(interaction.channel, mediadorId, valorApostaBase).catch(() => {});
+    }
+
     if (interaction.isButton() && customId === 'btn_fornecer_sala') {
         const temPermissao = await verificarPermissaoMediadorOuAdmin();
         if (!temPermissao) {
@@ -776,7 +819,9 @@ async function handleButtonInteraction(interaction, deps = {}) {
             return;
         }
         if (escolha === 'revancha') {
-            interaction.customId = 'btn_revancha';
+            await interaction.deferUpdate().catch(() => {});
+            await executarRevancha();
+            return;
         }
     }
 
@@ -964,54 +1009,10 @@ async function handleButtonInteraction(interaction, deps = {}) {
             }).catch(() => {});
         }
 
-        estadoPixCanais.delete(interaction.channelId);
-
-        const mediadorId = await obterMediadorDaPartida();
-        const valorApostaBase = await obterValorBasePartida();
-        const jogadoresIds = await obterJogadoresDaPartida();
-        const statusJogadoresTexto = jogadoresIds.length > 0
-            ? jogadoresIds.map(id => `<@${id}>`).join(' vs ')
-            : 'Jogadores';
-
-        const dadosCanal = confirmadosPartida.get(interaction.channelId) || {};
-        const tipoPartida = dadosCanal.tipoPartida || 'Mobile';
-        const modoTexto = dadosCanal.modoTexto || '1x1';
-        const selecaoTexto = dadosCanal.selecaoTexto || tipoPartida;
-        const valorTotalPartida = Number((valorApostaBase + taxaAdmFixa).toFixed(2));
-
-        try {
-            const mensagens = await interaction.channel.messages.fetch({ limit: 30 });
-            await interaction.channel.bulkDelete(mensagens, true).catch(() => {});
-        } catch (err) {
-            console.error('Erro ao limpar canal na revancha:', err);
-        }
-
-        const embedRevancha = new EmbedBuilder()
-            .setTitle(`🔁 REVANCHE • ${tipoPartida} | HELLFIRE E-SPORTS`)
-            .setColor(COR_HELLFIRE_VERMELHO)
-            .addFields(
-                { name: `${EMOJI_FORMATO} Formato`, value: `Free Fire • ${tipoPartida} • ${modoTexto}`, inline: false },
-                { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valorApostaBase)} (+ ${formatarMoeda(taxaAdmFixa)} Taxa ADM) = **${formatarMoeda(valorTotalPartida)}**`, inline: false },
-                { name: `${EMOJI_COROA} Jogadores`, value: statusJogadoresTexto, inline: false },
-                { name: '🛡️ Mediador', value: `<@${mediadorId}>`, inline: false }
-            );
-
-        const rowBotoesRevancha = new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId('btn_painel_mediador').setLabel('Painel do mediador').setStyle(ButtonStyle.Primary).setEmoji('🔧'),
-            new ButtonBuilder().setCustomId('btn_fornecer_sala').setLabel('Fornecer sala').setStyle(ButtonStyle.Secondary)
-        );
-
-        await interaction.channel.send({
-            content: `🛡️ <@${mediadorId}> | ${statusJogadoresTexto}`,
-            embeds: [embedRevancha],
-            components: [rowBotoesRevancha, criarMenuAuxiliarPartida()]
-        }).catch(() => {});
-
-        await enviarBlocoLiberarPix(interaction.channel, mediadorId, valorApostaBase).catch(() => {});
+        await executarRevancha();
         return;
     }
 
-    // Após confirmar -> sem imagem grande para não poluir
     async function enviarPainelProfissionalPartida(canal, tipoPartida, modoTexto, statusJogadoresTexto, valorApostaBase, selecaoTexto) {
         estadoPixCanais.delete(canal.id);
 
@@ -1049,7 +1050,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
             mediadorDesignado: mediadorId
         });
 
-        const valorTotalPartida = Number((parseFloat(valorApostaBase) + taxaAdmFixa).toFixed(2));
+        const valorTotalPartida = Number((parseFloat(valorApostaBase) + TAXA_ADM_FIXA).toFixed(2));
 
         const embedOficial = new EmbedBuilder()
             .setTitle(`${EMOJI_COROA} ${tipoPartida} | HELLFIRE E-SPORTS`)
@@ -1059,7 +1060,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
                 { name: `${EMOJI_FORMATO} Tipo`, value: tipoPartida, inline: false },
                 { name: `${EMOJI_FORMATO} Modo`, value: modoTexto, inline: false },
                 { name: `${EMOJI_FORMATO} Seleção`, value: selecaoTexto, inline: false },
-                { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valorApostaBase)} (+ ${formatarMoeda(taxaAdmFixa)} Taxa ADM) = **${formatarMoeda(valorTotalPartida)}**`, inline: false },
+                { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valorApostaBase)} (+ ${formatarMoeda(TAXA_ADM_FIXA)} Taxa ADM) = **${formatarMoeda(valorTotalPartida)}**`, inline: false },
                 { name: `${EMOJI_COROA} Jogadores`, value: statusJogadoresTexto, inline: false },
                 { name: '🛡️ Mediador', value: `<@${mediadorId}>`, inline: false }
             );
@@ -1078,7 +1079,6 @@ async function handleButtonInteraction(interaction, deps = {}) {
         await enviarBlocoLiberarPix(canal, mediadorId, valorApostaBase);
     }
 
-    // Antes de confirmar (ao puxar/abrir a confirmação) -> imagem grande
     async function criarCanalPrivadoEEnviarConfirmacao(jogadoresIds, modoTexto, valorAposta, tipoPartida, selecaoTexto, opcaoEscolhida = 'normal') {
         try {
             const mediadorDesignado = (Array.isArray(filaMediadores) && filaMediadores.length > 0) ? filaMediadores[0] : null;
@@ -1113,14 +1113,14 @@ async function handleButtonInteraction(interaction, deps = {}) {
                 permissionOverwrites
             });
 
-            const valorTotalPartida = Number((parseFloat(valorAposta) + taxaAdmFixa).toFixed(2));
+            const valorTotalPartida = Number((parseFloat(valorAposta) + TAXA_ADM_FIXA).toFixed(2));
             const statusJogadores = jogadoresIds.map(id => `🔴 <@${id}>`).join('\n');
 
             const embedConfirmacao = new EmbedBuilder()
                 .setColor(COR_HELLFIRE_VERMELHO)
                 .setTitle(`${EMOJI_COROA} HELLFIRE E-SPORTS | Confirmação de Partida 🎮`)
                 .setImage(GIF_HELLFIRE_IMAGEM)
-                .setDescription(`${EMOJI_FORMATO} Modo: ${modoTexto} (${tipoPartida}) - ${opcaoEscolhida}\n${EMOJI_MOEDAS} Preço: ${formatarMoeda(valorAposta)} (Taxa ADM: ${formatarMoeda(taxaAdmFixa)}) | Total: **${formatarMoeda(valorTotalPartida)}**`)
+                .setDescription(`${EMOJI_FORMATO} Modo: ${modoTexto} (${tipoPartida}) - ${opcaoEscolhida}\n${EMOJI_MOEDAS} Preço: ${formatarMoeda(valorAposta)} (Taxa ADM: ${formatarMoeda(TAXA_ADM_FIXA)}) | Total: **${formatarMoeda(valorTotalPartida)}**`)
                 .addFields(
                     { name: `${EMOJI_COROA} Jogadores`, value: statusJogadores, inline: false },
                     ...(mediadorDesignado ? [{ name: '🛡️ Mediador', value: `<@${mediadorDesignado}>`, inline: false }] : [])
@@ -1223,7 +1223,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
         let valorApostaBase = partesPix[2] ? parseFloat(partesPix[2]) : await obterValorBasePartida();
         if (isNaN(valorApostaBase)) valorApostaBase = 0.20;
 
-        const valorTotalPartida = Number((valorApostaBase + taxaAdmFixa).toFixed(2));
+        const valorTotalPartida = Number((valorApostaBase + TAXA_ADM_FIXA).toFixed(2));
         const mensagemExtra = configPix.mensagem
             ? `${configPix.mensagem}\nApós pagar, envie **PG NOME E SOBRENOME** ou o print do comprovante.`
             : 'Após pagar, envie **PG NOME E SOBRENOME** ou o print do comprovante.';
@@ -1523,5 +1523,6 @@ module.exports = {
     salvarStats,
     obterPerfilJogador,
     montarEmbedPerfil,
-    criarBotoesFilaMista
+    criarBotoesFilaMista,
+    GIF_SAMURAI_THUMBNAIL
 };
