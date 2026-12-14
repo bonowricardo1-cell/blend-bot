@@ -28,6 +28,38 @@ const COR_HELLFIRE_VERMELHO = '#FF0000';
 const statsFile = path.join(__dirname, '..', 'config', 'statsJogadores.json');
 const estadoPixCanais = new Map();
 
+function criarBotoesFilaMista(chaveFila) {
+    const linha = new ActionRowBuilder();
+    const chaveLimpa = String(chaveFila || '').toLowerCase();
+
+    if (chaveLimpa.includes('2x2')) {
+        linha.addComponents(
+            new ButtonBuilder().setCustomId(`${chaveLimpa}_emu_1`).setLabel('1º Emu').setStyle(ButtonStyle.Secondary)
+        );
+    } else if (chaveLimpa.includes('3x3')) {
+        linha.addComponents(
+            new ButtonBuilder().setCustomId(`${chaveLimpa}_emu_1`).setLabel('1º Emu').setStyle(ButtonStyle.Secondary),
+            new ButtonBuilder().setCustomId(`${chaveLimpa}_emu_2`).setLabel('2º Emu').setStyle(ButtonStyle.Secondary)
+        );
+    } else if (chaveLimpa.includes('4x4')) {
+        linha.addComponents(
+            new ButtonBuilder().setCustomId(`${chaveLimpa}_emu_1`).setLabel('1º Emu').setStyle(ButtonStyle.Secondary),
+            new ButtonBuilder().setCustomId(`${chaveLimpa}_emu_2`).setLabel('2º Emu').setStyle(ButtonStyle.Secondary),
+            new ButtonBuilder().setCustomId(`${chaveLimpa}_emu_3`).setLabel('3º Emu').setStyle(ButtonStyle.Secondary)
+        );
+    } else {
+        linha.addComponents(
+            new ButtonBuilder().setCustomId(`${chaveLimpa}_emu_1`).setLabel('1º Emu').setStyle(ButtonStyle.Secondary)
+        );
+    }
+
+    linha.addComponents(
+        new ButtonBuilder().setCustomId(`${chaveLimpa}_sair`).setLabel('Sair da fila').setStyle(ButtonStyle.Danger).setEmoji('✖️')
+    );
+
+    return linha;
+}
+
 function carregarStats() {
     if (fs.existsSync(statsFile)) {
         try {
@@ -1324,6 +1356,10 @@ async function handleButtonInteraction(interaction, deps = {}) {
 
             if (typeof atualizarPainelMisto === 'function') {
                 await atualizarPainelMisto(interaction, chaveFilaMista);
+            } else {
+                const listaTexto = fila.emus.map((id, index) => `🔴 <@${id}> | ${index + 1}º Emu`).join('\n');
+                const embedAtualizada = montarEmbedFilaPadrao(fila.formato, fila.formato, fila.valor, listaTexto);
+                await message.edit({ embeds: [embedAtualizada], components: [criarBotoesFilaMista(chaveFilaMista)] }).catch(() => {});
             }
 
             if (fila.emus.length >= (fila.maxTotal || 2)) {
@@ -1331,7 +1367,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
                 fila.emus = [];
 
                 const embedVazio = montarEmbedFilaPadrao(fila.formato, fila.formato, fila.valor, 'Sem jogadores...');
-                await message.edit({ embeds: [embedVazio] }).catch(() => {});
+                await message.edit({ embeds: [embedVazio], components: [criarBotoesFilaMista(chaveFilaMista)] }).catch(() => {});
                 await criarCanalPrivadoEEnviarConfirmacao(jogadoresPartida, fila.formato, fila.valor, 'Misto', 'Misto', 'misto');
             }
         } else if (acao === 'sair') {
@@ -1342,6 +1378,12 @@ async function handleButtonInteraction(interaction, deps = {}) {
             await interaction.followUp({ content: '🚪 Você saiu da fila.', ephemeral: true }).catch(() => {});
             if (typeof atualizarPainelMisto === 'function') {
                 await atualizarPainelMisto(interaction, chaveFilaMista);
+            } else {
+                const listaTexto = fila.emus.length > 0
+                    ? fila.emus.map((id, index) => `🔴 <@${id}> | ${index + 1}º Emu`).join('\n')
+                    : 'Sem jogadores...';
+                const embedAtualizada = montarEmbedFilaPadrao(fila.formato, fila.formato, fila.valor, listaTexto);
+                await message.edit({ embeds: [embedAtualizada], components: [criarBotoesFilaMista(chaveFilaMista)] }).catch(() => {});
             }
         }
         return;
@@ -1480,5 +1522,6 @@ module.exports = {
     carregarStats,
     salvarStats,
     obterPerfilJogador,
-    montarEmbedPerfil
+    montarEmbedPerfil,
+    criarBotoesFilaMista
 };
