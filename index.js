@@ -73,11 +73,25 @@ const EMOJI_MOEDAS = '<a:moedas:1545612654746411048>';
 const GOOGLE_KEY_PATH = path.join(__dirname, 'config', 'bot-meet-517722-f0570fb1e88b.json');
 const GOOGLE_CALENDAR_ID = process.env.GOOGLE_CALENDAR_ID || 'primary';
 
-async function criarLinkGoogleMeet(tituloEvento = 'Sala HELLFIRE E-SPORTS') {
-    const auth = new GoogleAuth({
+function criarGoogleAuth() {
+    const scopes = ['https://www.googleapis.com/auth/calendar'];
+
+    if (process.env.GOOGLE_SERVICE_ACCOUNT_JSON) {
+        const credentials = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
+        return new GoogleAuth({
+            credentials,
+            scopes
+        });
+    }
+
+    return new GoogleAuth({
         keyFile: GOOGLE_KEY_PATH,
-        scopes: ['https://www.googleapis.com/auth/calendar']
+        scopes
     });
+}
+
+async function criarLinkGoogleMeet(tituloEvento = 'Sala HELLFIRE E-SPORTS') {
+    const auth = criarGoogleAuth();
     const authClient = await auth.getClient();
     const calendar = google.calendar({ version: 'v3', auth: authClient });
 
@@ -345,7 +359,7 @@ client.on('messageCreate', async (message) => {
         } catch (err) {
             console.error('Erro ao gerar link do Google Meet no .tela:', err);
             await message.reply({
-                content: '❌ Erro ao gerar link do Meet. Verifica se a chave `config/bot-meet-517722-f0570fb1e88b.json` está na pasta `config/` e o calendário está compartilhado com a conta de serviço.'
+                content: '❌ Erro ao gerar link do Meet. Verifica a variável `GOOGLE_SERVICE_ACCOUNT_JSON` no Render e se o calendário está compartilhado com a conta de serviço.'
             }).catch(() => {});
         }
         return;
