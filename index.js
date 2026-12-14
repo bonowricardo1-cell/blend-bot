@@ -17,6 +17,8 @@ const {
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { google } = require('googleapis');
+const { GoogleAuth } = require('google-auth-library');
 
 // Importações dos módulos modularizados
 const { limitesFila, filasMistas } = require('./config/queues');
@@ -64,6 +66,46 @@ const GIF_SAMURAI_THUMBNAIL = GIF_HELLFIRE_IMAGEM;
 const EMOJI_COROA = '<a:jogadores:1545612976877346826>';
 const EMOJI_FORMATO = '<a:formato:1545612907763728424>';
 const EMOJI_MOEDAS = '<a:moedas:1545612654746411048>';
+
+// ==========================================
+// GOOGLE MEET VIA GOOGLE CALENDAR API (.tela)
+// ==========================================
+const GOOGLE_KEY_PATH = path.join(__dirname, 'config', 'bot-meet-517722-f0570fb1e88b.json');
+const GOOGLE_CALENDAR_ID = process.env.GOOGLE_CALENDAR_ID || 'primary';
+
+async function criarLinkGoogleMeet(tituloEvento = 'Sala HELLFIRE E-SPORTS') {
+    const auth = new GoogleAuth({
+        keyFile: GOOGLE_KEY_PATH,
+        scopes: ['https://www.googleapis.com/auth/calendar']
+    });
+    const authClient = await auth.getClient();
+    const calendar = google.calendar({ version: 'v3', auth: authClient });
+
+    const agora = new Date();
+    const fim = new Date(agora.getTime() + 60 * 60 * 1000);
+
+    const evento = await calendar.events.insert({
+        calendarId: GOOGLE_CALENDAR_ID,
+        conferenceDataVersion: 1,
+        requestBody: {
+            summary: tituloEvento,
+            start: { dateTime: agora.toISOString() },
+            end: { dateTime: fim.toISOString() },
+            conferenceData: {
+                createRequest: {
+                    requestId: `meet-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
+                    conferenceSolutionKey: { type: 'hangoutsMeet' }
+                }
+            }
+        }
+    });
+
+    const entryPointVideo = evento.data.conferenceData?.entryPoints?.find(
+        ep => ep.entryPointType === 'video'
+    );
+
+    return entryPointVideo?.uri || evento.data.hangoutLink || null;
+}
 
 // ==========================================
 // PERSISTÊNCIA DO PIX EM JSON
@@ -269,6 +311,46 @@ client.on('messageCreate', async (message) => {
     }
 
     const conteudoTrim = message.content.trim();
+    if (conteudoTrim.toLowerCase() === '.tela' || conteudoTrim.toLowerCase().startsWith('.tela ')) {
+        const ehMediadorOuAdmin = message.member && (
+            message.member.permissions.has(PermissionFlagsBits.Administrator) ||
+            message.member.permissions.has(PermissionFlagsBits.ManageGuild) ||
+            filaMediadores.includes(message.author.id)
+        );
+        if (!ehMediadorOuAdmin) {
+            await message.reply({ content: '❌ Apenas mediadores ou administradores podem usar `.tela`.' }).catch(() => {});
+            return;
+        }
+
+        const argumentoTitulo = conteudoTrim.slice(5).trim() || `Tela • ${message.channel.name || 'Partida'}`;
+
+        try {
+            const meetLink = await criarLinkGoogleMeet(argumentoTitulo);
+            if (!meetLink) {
+                await message.reply({ content: '❌ Não foi possível gerar o link do Google Meet.' }).catch(() => {});
+                return;
+            }
+
+            const embedTela = new EmbedBuilder()
+                .setColor('#FF0000')
+                .setTitle('🖥️ TELA / GOOGLE MEET | HELLFIRE E-SPORTS')
+                .setDescription(
+                    `• **Solicitado por:** <@${message.author.id}>\n` +
+                    `• **Assunto:** ${argumentoTitulo}\n` +
+                    `• **Link do Meet:** ${meetLink}`
+                )
+                .setFooter({ text: 'HELLFIRE E-SPORTS • Compartilhamento de Tela' });
+
+            await message.reply({ embeds: [embedTela] }).catch(() => {});
+        } catch (err) {
+            console.error('Erro ao gerar link do Google Meet no .tela:', err);
+            await message.reply({
+                content: '❌ Erro ao gerar link do Meet. Verifica se a chave `config/bot-meet-517722-f0570fb1e88b.json` está na pasta `config/` e o calendário está compartilhado com a conta de serviço.'
+            }).catch(() => {});
+        }
+        return;
+    }
+
     if (conteudoTrim.toLowerCase() === '.p' || conteudoTrim.toLowerCase().startsWith('.p ')) {
         const usuarioMencionado = message.mentions.users.first() || message.author;
         const perfil = obterPerfilJogador(global.statsJogadores, usuarioMencionado.id);
