@@ -15,9 +15,10 @@ const {
 const fs = require('fs');
 const path = require('path');
 
-// Cole aqui o link direto (URL) do GIF/card da HELLFIRE E-SPORTS (VID-20261213-WA0013.mp4 / GIF pronto)
-const GIF_HELLFIRE_THUMBNAIL = 'https://i.postimg.cc/BZT9wFRZ/VID-20261213-WA0013-ezgif-com-crop.gif';
-const GIF_SAMURAI_THUMBNAIL = GIF_HELLFIRE_THUMBNAIL;
+// Link direto (URL) do GIF/card da HELLFIRE E-SPORTS (formato wide para exibição grande no embed)
+const GIF_HELLFIRE_IMAGEM = 'https://i.postimg.cc/d0DmLgzb/video-editado-5s-60fps-wide-ezgif-com-video-to-gif-converter.gif';
+const GIF_HELLFIRE_THUMBNAIL = GIF_HELLFIRE_IMAGEM;
+const GIF_SAMURAI_THUMBNAIL = GIF_HELLFIRE_IMAGEM;
 
 const EMOJI_COROA = '<a:jogadores:1545612976877346826>';
 const EMOJI_FORMATO = '<a:formato:1545612907763728424>';
@@ -373,7 +374,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
         const tituloFinal = formatoTexto || `${String(tituloModo).toUpperCase()}`;
         return new EmbedBuilder()
             .setTitle(`${EMOJI_COROA} ${tituloFinal} | HELLFIRE E-SPORTS`)
-            .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
+            .setImage(GIF_HELLFIRE_IMAGEM)
             .addFields(
                 { name: `${EMOJI_FORMATO} Formato`, value: tituloFinal, inline: false },
                 { name: `${EMOJI_MOEDAS} Preço`, value: `${formatarMoeda(valorBase)} (Taxa ADM: ${formatarMoeda(taxaAdmFixa)})`, inline: false },
@@ -1083,7 +1084,7 @@ async function handleButtonInteraction(interaction, deps = {}) {
             const embedConfirmacao = new EmbedBuilder()
                 .setColor(COR_HELLFIRE_VERMELHO)
                 .setTitle(`${EMOJI_COROA} HELLFIRE E-SPORTS | Confirmação de Partida 🎮`)
-                .setThumbnail(GIF_HELLFIRE_THUMBNAIL)
+                .setImage(GIF_HELLFIRE_IMAGEM)
                 .setDescription(`${EMOJI_FORMATO} Modo: ${modoTexto} (${tipoPartida}) - ${opcaoEscolhida}\n${EMOJI_MOEDAS} Preço: ${formatarMoeda(valorAposta)} (Taxa ADM: ${formatarMoeda(taxaAdmFixa)}) | Total: **${formatarMoeda(valorTotalPartida)}**`)
                 .addFields(
                     { name: `${EMOJI_COROA} Jogadores`, value: statusJogadores, inline: false },
