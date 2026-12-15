@@ -18,7 +18,6 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { google } = require('googleapis');
-const { GoogleAuth } = require('google-auth-library');
 
 // Importações dos módulos modularizados
 const { limitesFila, filasMistas } = require('./config/queues');
@@ -68,31 +67,26 @@ const EMOJI_FORMATO = '<a:formato:1545612907763728424>';
 const EMOJI_MOEDAS = '<a:moedas:1545612654746411048>';
 
 // ==========================================
-// GOOGLE MEET VIA GOOGLE CALENDAR API (.tela)
+// GOOGLE MEET VIA GOOGLE CALENDAR API (.tela) - OAUTH 2.0
 // ==========================================
-const GOOGLE_KEY_PATH = path.join(__dirname, 'config', 'bot-meet-517722-f0570fb1e88b.json');
 const GOOGLE_CALENDAR_ID = process.env.GOOGLE_CALENDAR_ID || 'primary';
 
-function criarGoogleAuth() {
-    const scopes = ['https://www.googleapis.com/auth/calendar'];
+function criarOAuth2Client() {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    const refreshToken = process.env.GOOGLE_REFRESH_TOKEN;
 
-    if (process.env.GOOGLE_SERVICE_ACCOUNT_JSON) {
-        const credentials = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
-        return new GoogleAuth({
-            credentials,
-            scopes
-        });
+    if (!clientId || !clientSecret || !refreshToken) {
+        throw new Error('Variáveis OAuth ausentes (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN).');
     }
 
-    return new GoogleAuth({
-        keyFile: GOOGLE_KEY_PATH,
-        scopes
-    });
+    const oauth2Client = new google.auth.OAuth2(clientId, clientSecret);
+    oauth2Client.setCredentials({ refresh_token: refreshToken });
+    return oauth2Client;
 }
 
 async function criarLinkGoogleMeet(tituloEvento = 'Sala HELLFIRE E-SPORTS') {
-    const auth = criarGoogleAuth();
-    const authClient = await auth.getClient();
+    const authClient = criarOAuth2Client();
     const calendar = google.calendar({ version: 'v3', auth: authClient });
 
     const agora = new Date();
@@ -359,7 +353,7 @@ client.on('messageCreate', async (message) => {
         } catch (err) {
             console.error('Erro ao gerar link do Google Meet no .tela:', err);
             await message.reply({
-                content: '❌ Erro ao gerar link do Meet. Verifica a variável `GOOGLE_SERVICE_ACCOUNT_JSON` no Render e se o calendário está compartilhado com a conta de serviço.'
+                content: '❌ Erro ao gerar link do Meet. Verifica as variáveis `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REFRESH_TOKEN` no Render.'
             }).catch(() => {});
         }
         return;
